@@ -41,9 +41,9 @@ When the user subscribes again, the phone uploads its data again.
 - Backup or device-to-device transfer for free users. A free user who
   uninstalls or loses the phone loses the data. (Existing export/backup
   features, if any, are untouched.)
-- Changing the retention window. `purge_lapsed_user_data` keeps its current
-  90 days in this project. Shortening it to 1 month is a separate change
-  that needs its own confirmation with a dry-run count first.
+- Changing the retention window. `purge_lapsed_user_data` keeps its 90 days
+  (decided 2026-12-02: every RevenueCat renewal moves `expires_at` forward,
+  so paying users never reach it).
 
 ## 4. Anti-goals (would make this a failure even if it "works")
 
