@@ -5,6 +5,7 @@ import { ChatError } from "@/services/ai/chat/chat.error";
 import { saveMessage } from "@/services/ai/chat/message.service";
 import { toModelHistory } from "@/services/ai/chat/model-input.service";
 import { prepareTurn } from "@/services/ai/chat/turn.service";
+import { assertChatInputAllowed } from "@/services/feature-flags/feature-flags.service";
 import { scanReceipt } from "@/services/ai/scan/scan.service";
 import { consumeAiUsage } from "@/services/subscription/usage.service";
 import type { TAiChat, TAiScan, TChatMessageMetadata } from "@/types/ai";
@@ -46,11 +47,11 @@ function usageMetadata({
 export async function aiChat(c: TValidContext<TAiChat>) {
   const body = c.req.valid("json");
   const { supabase, supabaseAdmin, userClaims } = c.var.supabaseContext;
-  const { sessionId } = body;
 
   try {
     if (!userClaims)
       throw new ChatError(HTTP_STATUS.UNAUTHORIZED, "Not authenticated");
+    await assertChatInputAllowed(c, body);
     const agent = chatAgent(c);
     const messages = await prepareTurn(
       supabase,
@@ -73,7 +74,7 @@ export async function aiChat(c: TValidContext<TAiChat>) {
       onEnd: ({ responseMessage }) => {
         if (responseMessage.parts.length === 0) return;
         c.executionCtx.waitUntil(
-          saveMessage(supabaseAdmin, sessionId, responseMessage).catch(
+          saveMessage(supabaseAdmin, body.sessionId, responseMessage).catch(
             (error: unknown) =>
               console.error("aiChat: saving reply failed:", error),
           ),
