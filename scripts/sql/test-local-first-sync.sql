@@ -165,25 +165,40 @@ declare
   paid constant uuid := current_setting('test.paid_user')::uuid;
   cat_a constant uuid := 'f1e57000-0000-4000-8000-000000000c01';
   x constant uuid := 'f1e57000-0000-4000-8000-000000000e01';
+  cat_c constant uuid := 'f1e57000-0000-4000-8000-000000000c03';
   budget_id constant uuid := 'f1e57000-0000-4000-8000-000000000b01';
+  budget_c constant uuid := 'f1e57000-0000-4000-8000-000000000b02';
   loan_id constant uuid := 'f1e57000-0000-4000-8000-000000000a01';
   record_id constant uuid := 'f1e57000-0000-4000-8000-000000000a02';
+  loan_2 constant uuid := 'f1e57000-0000-4000-8000-000000000a03';
+  record_2 constant uuid := 'f1e57000-0000-4000-8000-000000000a04';
   res jsonb;
 begin
-  -- category_client_id resolves only against categories in the same payload
+  -- seed: a new category cat_c with its own budget, a budget on cat_a (already
+  -- in the cloud), and two loans with one record each
   res := public.import_local_data(jsonb_build_object(
-    'categories', jsonb_build_array(jsonb_build_object(
-      'client_id', cat_a, 'name', 'Sync Test Food 7f3a', 'is_expense', true, 'dirty', false)),
-    'loans', jsonb_build_array(jsonb_build_object(
-      'client_id', loan_id, 'name', 'Sync Test Loan', 'total_amount', 100, 'interest_rate', 0, 'dirty', true)),
-    'budgets', jsonb_build_array(jsonb_build_object(
-      'client_id', budget_id, 'category_client_id', cat_a, 'amount', 50, 'dirty', true)),
-    'loan_records', jsonb_build_array(jsonb_build_object(
-      'client_id', record_id, 'loan_client_id', loan_id, 'amount', '10',
-      'pay_date', '2026-12-01T12:00:00', 'dirty', true))));
+    'categories', jsonb_build_array(
+      jsonb_build_object('client_id', cat_a, 'name', 'Sync Test Food 7f3a', 'is_expense', true, 'dirty', false),
+      jsonb_build_object('client_id', cat_c, 'name', 'Sync Test Other 7f3a', 'is_expense', true, 'dirty', true)),
+    'loans', jsonb_build_array(
+      jsonb_build_object('client_id', loan_id, 'name', 'Sync Test Loan', 'total_amount', 100,
+                         'interest_rate', 0, 'dirty', true),
+      jsonb_build_object('client_id', loan_2, 'name', 'Sync Test Loan 2', 'total_amount', 200,
+                         'interest_rate', 0, 'dirty', true)),
+    'budgets', jsonb_build_array(
+      jsonb_build_object('client_id', budget_id, 'category_client_id', cat_a, 'amount', 50, 'dirty', true),
+      jsonb_build_object('client_id', budget_c, 'category_client_id', cat_c, 'amount', 70, 'dirty', true)),
+    'loan_records', jsonb_build_array(
+      jsonb_build_object('client_id', record_id, 'loan_client_id', loan_id, 'amount', '10',
+                         'pay_date', '2026-12-01T12:00:00', 'dirty', true),
+      jsonb_build_object('client_id', record_2, 'loan_client_id', loan_2, 'amount', '20',
+                         'pay_date', '2026-12-01T12:00:00', 'dirty', true))));
   assert res #> array['loans', loan_id::text] is not null
+     and res #> array['loans', loan_2::text] is not null
      and res #> array['budgets', budget_id::text] is not null
-     and res #> array['loan_records', record_id::text] is not null,
+     and res #> array['budgets', budget_c::text] is not null
+     and res #> array['loan_records', record_id::text] is not null
+     and res #> array['loan_records', record_2::text] is not null,
     format('deletes remove only the caller''s rows: seed failed %s', res);
 
   -- (extra) a dirty budget overwrites its cloud copy (budgets use UPDATE, not ON
@@ -196,6 +211,26 @@ begin
   assert (select category from public.budget where user_id = paid and client_id = budget_id)
          = (select id from public.expense_category where user_id = paid and client_id = cat_a),
     'dirty budget keeps a category that is not in the payload';
+
+  -- skipped dirty budget is not reported: moving budget_c onto cat_a, which
+  -- budget_id holds, is skipped and budget_c stays out of the result
+  res := public.import_local_data(jsonb_build_object(
+    'budgets', jsonb_build_array(jsonb_build_object(
+      'client_id', budget_c, 'category_client_id', cat_a, 'amount', 80, 'dirty', true))));
+  assert res #> array['budgets', budget_c::text] is null,
+    format('skipped dirty budget is not reported: %s', res);
+  assert (select category from public.budget where user_id = paid and client_id = budget_c)
+         = (select id from public.expense_category where user_id = paid and client_id = cat_c)
+     and (select amount from public.budget where user_id = paid and client_id = budget_c) = 70,
+    'skipped dirty budget is not reported: budget_c was changed';
+
+  -- deleting a loan removes its unlisted records (loan_record.loan is NO ACTION)
+  res := public.import_local_data(jsonb_build_object('deletes', jsonb_build_object(
+    'loans', jsonb_build_array(loan_2))));
+  assert not exists (select 1 from public.loan where user_id = paid and client_id = loan_2),
+    'deleting a loan removes its unlisted records: loan still exists';
+  assert not exists (select 1 from public.loan_record where user_id = paid and client_id = record_2),
+    'deleting a loan removes its unlisted records: record still exists';
 
   res := public.import_local_data(jsonb_build_object('deletes', jsonb_build_object(
     'expenses', jsonb_build_array(x),

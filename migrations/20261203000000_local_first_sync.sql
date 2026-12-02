@@ -57,24 +57,29 @@ create index loan_record_user_updated_at_idx      on public.loan_record (user_id
 -- }
 -- dirty: true  = changed on the device since its last push: overwrites the cloud row.
 -- dirty: false (or missing) = insert if the cloud has no such row, never overwrite.
--- Categories are never deleted. Last write to reach the server wins.
+-- Last write to reach the server wins.
+-- Categories are insert-only: never updated (the app never edits a category and
+-- expense_category has no UPDATE policy) and never deleted. A category, dirty or
+-- not, is matched by client_id, then merged by name, else inserted.
+-- Deleting a loan also deletes its loan records, listed or not.
 --
 -- returns {
 --   "<table>": {"<client_id>": {"id": <bigint>, "updated_at": <timestamptz>}},  -- five tables
 --   "category_merges": {"<sent client_id>": "<cloud client_id>"}
 -- }
 -- A category merged by name is listed under the sent client_id with the cloud
--- row's id. Rows that were skipped (budget for a category that already has one,
--- loan record whose loan is unknown) or deleted are not in the result.
+-- row's id. Rows that were skipped (a new or dirty budget for a category that
+-- another budget already holds, a loan record whose loan is unknown) or deleted
+-- are not in the result, so the device keeps them dirty.
 create or replace function public.import_local_data(payload jsonb) returns jsonb
 language plpgsql security invoker set search_path = 'public' as $$
 declare
   uid uuid := auth.uid();
   -- client_ids of every row the device marked dirty; the ON CONFLICT updates
-  -- below only fire for these.
+  -- below only fire for these. (Categories are insert-only, see above.)
   dirty_ids uuid[] := array(
     select (e->>'client_id')::uuid
-    from unnest(array['categories', 'loans', 'expenses', 'budgets', 'loan_records']) as k(name)
+    from unnest(array['loans', 'expenses', 'budgets', 'loan_records']) as k(name)
     cross join lateral jsonb_array_elements(coalesce(payload->k.name, '[]'::jsonb)) e
     where coalesce((e->>'dirty')::boolean, false)
   );
@@ -86,6 +91,7 @@ declare
     select jsonb_array_elements_text(coalesce(payload #> '{deletes,loans}', '[]'::jsonb))::uuid);
   del_loan_records uuid[] := array(
     select jsonb_array_elements_text(coalesce(payload #> '{deletes,loan_records}', '[]'::jsonb))::uuid);
+  written_budgets uuid[];
   result jsonb;
 begin
   if uid is null then
@@ -98,7 +104,12 @@ begin
   end if;
 
   -- 0. deletes, in FK order (records before loans). Only the caller's rows.
+  --    loan_record.loan is ON DELETE NO ACTION, so a deleted loan's records go
+  --    too, even those not listed (otherwise the loan delete fails every push).
   delete from public.loan_record where user_id = uid and client_id = any(del_loan_records);
+  delete from public.loan_record
+   where user_id = uid
+     and loan in (select id from public.loan where user_id = uid and client_id = any(del_loans));
   delete from public.loan        where user_id = uid and client_id = any(del_loans);
   delete from public.budget      where user_id = uid and client_id = any(del_budgets);
   delete from public.expense     where user_id = uid and client_id = any(del_expenses);
@@ -109,7 +120,7 @@ begin
 
   create temp table cat_in on commit drop as
     select * from jsonb_to_recordset(coalesce(payload->'categories', '[]'::jsonb))
-      as t(client_id uuid, name text, is_expense boolean, created_at timestamptz, dirty boolean);
+      as t(client_id uuid, name text, is_expense boolean, created_at timestamptz);
 
   -- own: the cloud row with this client_id. same_name: only when there is no
   -- such row, a cloud category with the same name and kind; the device merges
@@ -130,11 +141,6 @@ begin
       order by c.id
       limit 1
     ) same_name on own.id is null;
-
-  update public.expense_category c
-     set name = i.name, is_expense = i.is_expense
-    from cat_in i
-   where c.user_id = uid and c.client_id = i.client_id and coalesce(i.dirty, false);
 
   with ins as (
     insert into public.expense_category (user_id, client_id, name, is_expense, created_at)
@@ -183,31 +189,41 @@ begin
   --    another budget holds; then the bare ON CONFLICT inserts only new budgets
   --    and skips a second budget for a category instead of failing.
   --    Categories resolve as for expenses (cat_map, then cloud_cat).
-  update public.budget b
-     set category = coalesce(m.id, cloud_cat.id), amount = t.amount
+  --    written_budgets collects what was updated or inserted: a skipped dirty
+  --    budget must stay out of the result so the device keeps it dirty.
+  with updated as (
+    update public.budget b
+       set category = coalesce(m.id, cloud_cat.id), amount = t.amount
+      from jsonb_to_recordset(coalesce(payload->'budgets', '[]'::jsonb))
+             as t(client_id uuid, category_client_id uuid, amount float8, created_at timestamptz, dirty boolean)
+      left join cat_map m on m.client_id = t.category_client_id
+      left join public.expense_category cloud_cat
+        on cloud_cat.user_id = uid and cloud_cat.client_id = t.category_client_id
+     where b.user_id = uid
+       and b.client_id = t.client_id
+       and coalesce(t.dirty, false)
+       and not exists (
+         select 1 from public.budget other
+         where other.user_id = uid
+           and other.category is not distinct from coalesce(m.id, cloud_cat.id)
+           and other.client_id <> t.client_id
+       )
+    returning b.client_id
+  )
+  select coalesce(array_agg(client_id), '{}') into written_budgets from updated;
+
+  with inserted as (
+    insert into public.budget (user_id, client_id, category, amount, created_at)
+    select uid, t.client_id, coalesce(m.id, cloud_cat.id), t.amount, coalesce(t.created_at, now())
     from jsonb_to_recordset(coalesce(payload->'budgets', '[]'::jsonb))
-           as t(client_id uuid, category_client_id uuid, amount float8, created_at timestamptz, dirty boolean)
+      as t(client_id uuid, category_client_id uuid, amount float8, created_at timestamptz)
     left join cat_map m on m.client_id = t.category_client_id
     left join public.expense_category cloud_cat
       on cloud_cat.user_id = uid and cloud_cat.client_id = t.category_client_id
-   where b.user_id = uid
-     and b.client_id = t.client_id
-     and coalesce(t.dirty, false)
-     and not exists (
-       select 1 from public.budget other
-       where other.user_id = uid
-         and other.category is not distinct from coalesce(m.id, cloud_cat.id)
-         and other.client_id <> t.client_id
-     );
-
-  insert into public.budget (user_id, client_id, category, amount, created_at)
-  select uid, t.client_id, coalesce(m.id, cloud_cat.id), t.amount, coalesce(t.created_at, now())
-  from jsonb_to_recordset(coalesce(payload->'budgets', '[]'::jsonb))
-    as t(client_id uuid, category_client_id uuid, amount float8, created_at timestamptz)
-  left join cat_map m on m.client_id = t.category_client_id
-  left join public.expense_category cloud_cat
-    on cloud_cat.user_id = uid and cloud_cat.client_id = t.category_client_id
-  on conflict do nothing;
+    on conflict do nothing
+    returning client_id
+  )
+  select written_budgets || coalesce(array_agg(client_id), '{}') into written_budgets from inserted;
 
   -- 5. loan records (loan_client_id -> bigint id). amount is TEXT in this table.
   --    Records whose loan is unknown are skipped.
@@ -246,7 +262,9 @@ begin
                   from public.budget r
                  where r.user_id = uid and r.client_id in (
                    select (e->>'client_id')::uuid
-                   from jsonb_array_elements(coalesce(payload->'budgets', '[]'::jsonb)) e)),
+                   from jsonb_array_elements(coalesce(payload->'budgets', '[]'::jsonb)) e)
+                   -- clean budgets the cloud has, and dirty ones only if written
+                   and (r.client_id = any(written_budgets) or r.client_id <> all(dirty_ids))),
     'loan_records', (select coalesce(jsonb_object_agg(r.client_id,
                               jsonb_build_object('id', r.id, 'updated_at', r.updated_at)), '{}'::jsonb)
                        from public.loan_record r
