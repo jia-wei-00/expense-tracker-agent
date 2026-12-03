@@ -34,3 +34,13 @@ describe("chatSchema file limits", () => {
     expect(chatSchema.safeParse(body([file("data:image/png;base64,AAAA%AA")])).success).toBe(false);
   });
 });
+
+describe("chatSchema retry", () => {
+  it("retry body parses", () => {
+    const sessionId = crypto.randomUUID();
+    expect(chatSchema.parse({ sessionId, retry: true })).toEqual({ sessionId, retry: true });
+  });
+  it("retry false is rejected", () => {
+    expect(chatSchema.safeParse({ sessionId: crypto.randomUUID(), retry: false }).success).toBe(false);
+  });
+});

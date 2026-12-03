@@ -1,5 +1,7 @@
+import { SUPERSEDED_REASON, UNEXECUTED_REASON } from "@/constants/ai";
 import {
   pendingApprovals,
+  supersededMessage,
   unexecutedApprovals,
 } from "@/services/ai/chat/approval.service";
 import type { TChatMessage, TChatMessagePart } from "@/types/ai";
@@ -57,5 +59,29 @@ describe("pendingApprovals", () => {
     expect(
       pendingApprovals(assistantWith([done, approvedUnexecuted, pending])),
     ).toEqual([pending]);
+  });
+});
+
+describe("supersededMessage", () => {
+  it("new message settles approved calls that never ran as denied", () => {
+    const settled = supersededMessage(
+      assistantWith([done, approvedUnexecuted, pending]),
+    );
+
+    expect(settled.parts).toEqual([
+      done,
+      {
+        ...approvedUnexecuted,
+        state: "output-denied",
+        approval: { id: "approval-1", approved: false, reason: UNEXECUTED_REASON },
+      },
+      {
+        ...pending,
+        state: "output-denied",
+        approval: { id: "approval-2", approved: false, reason: SUPERSEDED_REASON },
+      },
+    ]);
+    expect(unexecutedApprovals(settled)).toEqual([]);
+    expect(pendingApprovals(settled)).toEqual([]);
   });
 });

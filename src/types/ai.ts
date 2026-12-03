@@ -9,6 +9,8 @@ import type { InferAgentUIMessage } from "ai";
 import type { z } from "zod";
 
 export type TAiChat = z.infer<typeof chatSchema>;
+/** A `POST /ai/chat` body that starts a turn: a new message or approval answers. */
+export type TAiChatTurn = Exclude<TAiChat, { retry: true }>;
 export type TAiScan = z.infer<typeof scanSchema>;
 export type TScanResult = z.infer<typeof scanResultSchema>;
 export type TScanExpense = TScanResult["expenses"][number];
@@ -38,6 +40,34 @@ export type TReadReplyResult = {
   failed: boolean;
 };
 export type TApprovalRespondedToolPart = Extract<TToolPart, { state: "approval-responded" }>;
+
+/**
+ * What a retry does with the last stored turn: run the agent again on a user
+ * message left without a reply, replace a failed reply (continuing `base`,
+ * its cut-back to the last tool result, when it has one), or run approved
+ * calls that never ran.
+ */
+export type TRetryPlan =
+  | { kind: "rerun"; leaseMessage: TChatMessage }
+  | { kind: "replace"; reply: TChatMessage; base: TChatMessage | undefined }
+  | { kind: "continue"; leaseMessage: TChatMessage };
+
+/**
+ * The messages a retry runs the agent on, the stored message whose run lease
+ * it takes, and the id the new reply reuses (a failed reply started over).
+ */
+export type TRetryRun = {
+  messages: TChatMessage[];
+  leaseMessage: TChatMessage;
+  replyId?: string;
+};
+
+/** What `startChatRun` needs from a prepared turn or retry. */
+export type TChatRunInput = {
+  messages: TChatMessage[];
+  leaseMessageId: string;
+  replyId?: string;
+};
 
 /** The chat agent, as built for one request. */
 export type TChatAgent = ReturnType<typeof chatAgent>;

@@ -180,8 +180,12 @@ export async function startChatRun({
       messageMetadata: usageMetadata,
     });
   } catch (error) {
-    // Nothing ran: give the lease back so a retry need not wait for it.
-    await releaseRunLease(admin, sessionId, leaseMessageId);
+    // Nothing ran: give the lease back so a retry need not wait for it. A
+    // failure here only delays the retry; the agent's error is what matters.
+    await releaseRunLease(admin, sessionId, leaseMessageId).catch(
+      (releaseError: unknown) =>
+        console.error("chat run: releasing lease failed:", releaseError),
+    );
     throw error;
   }
 

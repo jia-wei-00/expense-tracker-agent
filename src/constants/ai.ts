@@ -23,6 +23,10 @@ export const REJECTED_REASON = "The user rejected this action. Nothing was saved
 /** Denial reason for pending tool calls cancelled by a new user message. */
 export const SUPERSEDED_REASON = "The user sent a new message instead of answering.";
 
+/** Denial reason for an approved call that never ran (its run failed) when the user moves on. */
+export const UNEXECUTED_REASON =
+  "The user approved this action, but it was interrupted before it finished. Treat it as not done.";
+
 /** `chat_message.type` for each `UIMessage` role (column has a check constraint). */
 export const MESSAGE_TYPE_BY_ROLE = {
   user: "human",

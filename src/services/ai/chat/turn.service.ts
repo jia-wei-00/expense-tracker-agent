@@ -13,7 +13,7 @@ import {
   sessionExists,
 } from "@/services/ai/chat/session.service";
 import { consumeAiUsage } from "@/services/subscription/usage.service";
-import type { TAiChat, TChatMessage, TChatTools } from "@/types/ai";
+import type { TAiChatTurn, TChatMessage, TChatTools } from "@/types/ai";
 import type { TSupabaseAdminClient, TSupabaseClient } from "@/types/common";
 
 /**
@@ -31,7 +31,7 @@ export async function prepareTurn(
   supabase: TSupabaseClient,
   admin: TSupabaseAdminClient,
   userId: string,
-  body: TAiChat,
+  body: TAiChatTurn,
   tools: TChatTools,
 ): Promise<TChatMessage[]> {
   const { sessionId } = body;

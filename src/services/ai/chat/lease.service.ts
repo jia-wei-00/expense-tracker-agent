@@ -12,6 +12,13 @@ import { toJson } from "@/utils/json";
  */
 const RUN_STARTED_AT = "data->metadata->>runStartedAt";
 
+/**
+ * `metadata.savedAt`, stamped on every message write. Lease updates write the
+ * whole message back, so they also match the `savedAt` they read: a write in
+ * between (one that keeps `runStartedAt`) is never overwritten.
+ */
+const SAVED_AT = "data->metadata->>savedAt";
+
 /** True when no run holds the lease: never taken, unreadable or older than `RUN_LEASE_MS`. */
 export function leaseExpired(
   runStartedAt: string | undefined,
@@ -37,9 +44,10 @@ export const withRunLease = (
 
 /**
  * Takes the lease on the stored `message` (as read by the caller). The update
- * matches the `runStartedAt` that was read, or its absence, so of two
- * concurrent claims only one succeeds. Returns `false` when the lease is held
- * or another request claimed it first.
+ * matches the `runStartedAt` and `savedAt` that were read (or their absence),
+ * so of two concurrent claims only one succeeds, and a message changed since
+ * it was read is not claimed. Returns `false` when the lease is held or the
+ * stored message changed.
  */
 export async function claimRunLease(
   admin: TSupabaseAdminClient,
@@ -49,16 +57,20 @@ export async function claimRunLease(
 ): Promise<boolean> {
   if (!leaseClaimable(message, now)) return false;
 
-  const held = message.metadata?.runStartedAt;
+  const { runStartedAt, savedAt } = message.metadata ?? {};
   const update = admin
     .from("chat_message")
     .update({ data: toJson(withRunLease(message, now)) })
     .eq("session_id", sessionId)
     .eq("ui_id", message.id);
-  const { data, error } = await (
-    held === undefined
+  const leaseUnchanged =
+    runStartedAt === undefined
       ? update.is(RUN_STARTED_AT, null)
-      : update.eq(RUN_STARTED_AT, held)
+      : update.eq(RUN_STARTED_AT, runStartedAt);
+  const { data, error } = await (
+    savedAt === undefined
+      ? leaseUnchanged.is(SAVED_AT, null)
+      : leaseUnchanged.eq(SAVED_AT, savedAt)
   ).select("id");
 
   if (error) throw new Error(error.message);
@@ -68,7 +80,8 @@ export async function claimRunLease(
 /**
  * Drops the lease of message `uiId` after its run failed, so a retry can start
  * right away instead of waiting `RUN_LEASE_MS`. Only the lease is removed; the
- * update matches the lease that was read, so a newer claim is kept.
+ * update matches the lease and `savedAt` that were read, so a newer claim or a
+ * write in between is kept (the lease then simply expires).
  */
 export async function releaseRunLease(
   admin: TSupabaseAdminClient,
@@ -85,7 +98,7 @@ export async function releaseRunLease(
   if (readError) throw new Error(readError.message);
   if (!row) return;
   const stored = leaseHolderSchema.parse(row.data);
-  const runStartedAt = stored.metadata?.runStartedAt;
+  const { runStartedAt, savedAt } = stored.metadata ?? {};
   if (runStartedAt === undefined) return;
 
   // `toJson` drops `undefined`, so the key is removed from the stored row.
@@ -93,12 +106,15 @@ export async function releaseRunLease(
     ...stored,
     metadata: { ...stored.metadata, runStartedAt: undefined },
   };
-  const { error } = await admin
+  const update = admin
     .from("chat_message")
     .update({ data: toJson(released) })
     .eq("session_id", sessionId)
     .eq("ui_id", uiId)
     .eq(RUN_STARTED_AT, runStartedAt);
+  const { error } = await (savedAt === undefined
+    ? update.is(SAVED_AT, null)
+    : update.eq(SAVED_AT, savedAt));
 
   if (error) throw new Error(error.message);
 }

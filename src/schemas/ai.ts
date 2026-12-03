@@ -55,10 +55,14 @@ const approvalsSchema = z
   )
   .min(1);
 
-/** `POST /ai/chat`: either a new user message or answers to pending approvals. */
+/**
+ * `POST /ai/chat`: a new user message, answers to pending approvals, or a
+ * retry of the last turn that failed.
+ */
 export const chatSchema = z.union([
   z.object({ sessionId: z.uuid(), message: userMessageSchema }),
   z.object({ sessionId: z.uuid(), approvals: approvalsSchema }),
+  z.object({ sessionId: z.uuid(), retry: z.literal(true) }),
 ]);
 
 /** `UIMessage.metadata` on stored chat messages. */
@@ -85,7 +89,12 @@ export const chatMetadataSchema = z.object({
  * validate).
  */
 export const leaseHolderSchema = z.looseObject({
-  metadata: z.looseObject({ runStartedAt: z.string().optional() }).optional(),
+  metadata: z
+    .looseObject({
+      runStartedAt: z.string().optional(),
+      savedAt: z.string().optional(),
+    })
+    .optional(),
 });
 
 /** `POST /ai/scan`: a receipt image to extract expenses from. */

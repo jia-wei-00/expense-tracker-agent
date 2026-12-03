@@ -2,10 +2,14 @@ import {
   PENDING_TTL_MS,
   REJECTED_REASON,
   SUPERSEDED_REASON,
+  UNEXECUTED_REASON,
 } from "@/constants/ai";
 import { HTTP_STATUS } from "@/constants/error";
 import { ChatError } from "@/services/ai/chat/chat.error";
-import { withRunLease } from "@/services/ai/chat/lease.service";
+import {
+  claimRunLease,
+  withRunLease,
+} from "@/services/ai/chat/lease.service";
 import type {
   TApproval,
   TApprovalRespondedToolPart,
@@ -61,28 +65,24 @@ function resolvedMessage(
 }
 
 /**
- * Stores `updated` over `message`, but only if its tool calls are still
- * pending: the conditional update makes each approval single-use even under
- * concurrent requests. Returns `null` when another request got there first.
+ * Stores `updated` over the message of the same id, but only while the tool
+ * calls `open` are still in the state they were read in: the conditional
+ * update makes each decision single-use even under concurrent requests.
+ * Returns `null` when another request got there first.
  */
-async function resolvePending(
+async function updateIfUnchanged(
   admin: TSupabaseAdminClient,
   sessionId: string,
-  message: TChatMessage,
   updated: TChatMessage,
+  open: TToolPart[],
 ): Promise<TChatMessage | null> {
-  const pending = pendingApprovals(message);
-
   const { data, error } = await admin
     .from("chat_message")
     .update({ data: toJson(updated) })
     .eq("session_id", sessionId)
-    .eq("ui_id", message.id)
+    .eq("ui_id", updated.id)
     .contains("data", {
-      parts: pending.map(({ toolCallId }) => ({
-        toolCallId,
-        state: "approval-requested",
-      })),
+      parts: open.map(({ toolCallId, state }) => ({ toolCallId, state })),
     })
     .select("id");
 
@@ -172,11 +172,11 @@ export async function applyApprovals(
   );
   // The same write takes the run lease, so the continuation that runs the
   // approved calls is the only run on this message until it ends.
-  const updated = await resolvePending(
+  const updated = await updateIfUnchanged(
     admin,
     sessionId,
-    last,
     withRunLease(decided, new Date()),
+    pending,
   );
 
   if (!updated) {
@@ -186,8 +186,39 @@ export async function applyApprovals(
 }
 
 /**
- * A new user message while approvals are pending cancels them, so the history
- * stays valid (every tool call has a result) and the stale action can't run.
+ * `message` with every open call closed as `output-denied`: pending ones (the
+ * user moved on instead of answering) and approved ones that never ran (their
+ * run failed). Either would leave a tool call without a result, which the
+ * model provider rejects on every later turn.
+ */
+export function supersededMessage(message: TChatMessage): TChatMessage {
+  return {
+    ...message,
+    parts: message.parts.map((part) =>
+      isPending(part) || isApprovedUnexecuted(part)
+        ? {
+            ...part,
+            state: "output-denied",
+            approval: {
+              ...part.approval,
+              approved: false,
+              reason: isPending(part) ? SUPERSEDED_REASON : UNEXECUTED_REASON,
+            },
+          }
+        : part,
+    ),
+  };
+}
+
+/**
+ * A new user message closes the open calls of the last message
+ * (`supersededMessage`), so the history stays valid and a stale action can't
+ * run. An approved call without output would never run once a user message
+ * follows (the SDK only executes approvals at the end of the history).
+ *
+ * Approved calls are settled only while no run holds the message's lease:
+ * taking it first means a continuation (or its retry) is not running them
+ * right now, and cannot start until the settle is stored.
  */
 export async function supersedeApprovals(
   admin: TSupabaseAdminClient,
@@ -195,22 +226,28 @@ export async function supersedeApprovals(
   messages: TChatMessage[],
 ): Promise<TChatMessage[]> {
   const last = messages.at(-1);
-  if (!last || pendingApprovals(last).length === 0) return messages;
+  const pending = pendingApprovals(last);
+  const unexecuted = unexecutedApprovals(last);
+  if (!last || pending.length + unexecuted.length === 0) return messages;
 
-  const superseded = resolvedMessage(last, (part) => ({
-    ...part,
-    state: "output-denied",
-    approval: {
-      ...part.approval,
-      approved: false,
-      reason: SUPERSEDED_REASON,
-    },
-  }));
-  const updated = await resolvePending(admin, sessionId, last, superseded);
-
-  if (!updated) {
-    // A concurrent approval claimed these calls; its run is still writing.
-    throw new ChatError(HTTP_STATUS.CONFLICT, "Approval in progress, retry");
+  const inProgress = new ChatError(
+    HTTP_STATUS.CONFLICT,
+    "Approval in progress, retry",
+  );
+  if (
+    unexecuted.length > 0 &&
+    !(await claimRunLease(admin, sessionId, last, new Date()))
+  ) {
+    // A continuation (or its retry) may be running these calls right now.
+    throw inProgress;
   }
+  const updated = await updateIfUnchanged(
+    admin,
+    sessionId,
+    supersededMessage(last),
+    [...pending, ...unexecuted],
+  );
+  // A concurrent request decided these calls first.
+  if (!updated) throw inProgress;
   return [...messages.slice(0, -1), updated];
 }

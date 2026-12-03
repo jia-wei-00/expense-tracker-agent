@@ -4,13 +4,21 @@ import { errorResponse, successResponse } from "@/libs/response";
 import { chatAgent } from "@/services/ai/agents/chat.agent";
 import { ChatError } from "@/services/ai/chat/chat.error";
 import { assertFileUrlsAllowed } from "@/services/ai/chat/file-policy.service";
+import { prepareRetry } from "@/services/ai/chat/retry.service";
 import { startChatRun } from "@/services/ai/chat/run.service";
 import { prepareTurn } from "@/services/ai/chat/turn.service";
 import { assertChatInputAllowed } from "@/services/feature-flags/feature-flags.service";
 import { scanReceipt } from "@/services/ai/scan/scan.service";
 import { consumeAiUsage } from "@/services/subscription/usage.service";
 import { parseClientFeatures } from "@/utils/client-features";
-import type { TAiChat, TAiScan, TChatMessage } from "@/types/ai";
+import type {
+  TAiChat,
+  TAiChatTurn,
+  TAiScan,
+  TChatAgent,
+  TChatMessage,
+  TChatRunInput,
+} from "@/types/ai";
 import type { TValidContext } from "@/types/common";
 import {
   createUIMessageStreamResponse,
@@ -41,11 +49,30 @@ function leaseHolder(messages: TChatMessage[]): TChatMessage {
   return last;
 }
 
+/** Prepares a new message or approval answers; the run lease is on the last message. */
+async function prepareTurnRun(
+  c: TValidContext<TAiChat>,
+  userId: string,
+  body: TAiChatTurn,
+  agent: TChatAgent,
+): Promise<TChatRunInput> {
+  const { supabase, supabaseAdmin } = c.var.supabaseContext;
+  const messages = await prepareTurn(
+    supabase,
+    supabaseAdmin,
+    userId,
+    body,
+    agent.tools,
+  );
+  return { messages, leaseMessageId: leaseHolder(messages).id };
+}
+
 /**
  * `POST /ai/chat`. The backend owns the conversation: the client sends only
- * the new user message (or approval decisions) and the history is loaded from
- * `chat_message`. The assistant reply is persisted as it streams
- * (`startChatRun`), even if the client disconnects mid-stream.
+ * the new user message (or approval decisions, or a retry of a failed turn)
+ * and the history is loaded from `chat_message`. The assistant reply is
+ * persisted as it streams (`startChatRun`), even if the client disconnects
+ * mid-stream.
  */
 export async function aiChat(c: TValidContext<TAiChat>) {
   const body = c.req.valid("json");
@@ -56,20 +83,22 @@ export async function aiChat(c: TValidContext<TAiChat>) {
       throw new ChatError(HTTP_STATUS.UNAUTHORIZED, "Not authenticated");
     await assertInputAllowed(c, body);
     const agent = chatAgentFor(c);
-    const messages = await prepareTurn(
-      supabase,
-      supabaseAdmin,
-      userClaims.id,
-      body,
-      agent.tools,
-    );
+    // A retry is never metered; a new message is (inside `prepareTurn`).
+    const run =
+      "retry" in body
+        ? await prepareRetry(
+            supabase,
+            supabaseAdmin,
+            body.sessionId,
+            agent.tools,
+          )
+        : await prepareTurnRun(c, userClaims.id, body, agent);
 
     const stream = await startChatRun({
       c,
       agent,
       sessionId: body.sessionId,
-      messages,
-      leaseMessageId: leaseHolder(messages).id,
+      ...run,
     });
     return createUIMessageStreamResponse({ stream });
   } catch (error) {
