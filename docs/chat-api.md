@@ -78,7 +78,8 @@ continuation of the same assistant message. A rejected call is stored as
 `state: "output-denied"`; sending a new message instead cancels the pending
 calls the same way. Approved calls whose run failed before they executed are
 closed the same way (`output-denied`) when a new message is sent instead of a
-retry.
+retry. While such calls may still be running (their run started under 3 minutes
+ago), a new message is `409 Approval in progress, retry` and is not charged.
 
 **Retry a failed turn**
 

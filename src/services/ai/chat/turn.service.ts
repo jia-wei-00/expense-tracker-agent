@@ -1,6 +1,8 @@
 import { HTTP_STATUS } from "@/constants/error";
 import {
   applyApprovals,
+  approvalInProgress,
+  approvalsRunning,
   supersedeApprovals,
 } from "@/services/ai/chat/approval.service";
 import { ChatError } from "@/services/ai/chat/chat.error";
@@ -46,6 +48,9 @@ export async function prepareTurn(
 
   const { message } = body;
   const history = await loadMessages(supabase, sessionId, tools);
+  // Refused for free while approved calls may be running; the claim that makes
+  // this safe under concurrency is in `supersedeApprovals`, after the charge.
+  if (approvalsRunning(history.at(-1), new Date())) throw approvalInProgress();
   // Before any write: a 402/429 must not leave a session or an unanswered
   // message behind. Approval continuations never reach here.
   await consumeAiUsage(admin, userId, "chat");

@@ -31,18 +31,28 @@ function isToolResult(part: TChatMessagePart): boolean {
   );
 }
 
+/** A tool call still without a result (streaming, waiting, or approved but not run). */
+function isUnresolvedTool(part: TChatMessagePart): boolean {
+  return isToolUIPart(part) && !isToolResult(part);
+}
+
 /**
- * `reply` up to and including its last tool result, or `undefined` when it
- * has none. Continuing from there keeps the outputs of the writes that
- * already ran, so a retry never runs them again.
+ * `reply` up to and including its last tool result before any tool call that
+ * has none, or `undefined` when there is no such result. Continuing from there
+ * keeps the outputs of the writes that already ran, so a retry never runs them
+ * again, and never keeps a tool call without a result (which the model
+ * provider rejects on every later turn).
  */
 export function cutBackToLastToolResult(
   reply: TChatMessage,
 ): TChatMessage | undefined {
-  const last = reply.parts.findLastIndex(isToolResult);
+  const unresolved = reply.parts.findIndex(isUnresolvedTool);
+  const resolvedParts =
+    unresolved === -1 ? reply.parts : reply.parts.slice(0, unresolved);
+  const last = resolvedParts.findLastIndex(isToolResult);
   return last === -1
     ? undefined
-    : { ...reply, parts: reply.parts.slice(0, last + 1) };
+    : { ...reply, parts: resolvedParts.slice(0, last + 1) };
 }
 
 /**

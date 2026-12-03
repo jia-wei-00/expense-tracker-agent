@@ -8,6 +8,7 @@ import { HTTP_STATUS } from "@/constants/error";
 import { ChatError } from "@/services/ai/chat/chat.error";
 import {
   claimRunLease,
+  leaseClaimable,
   withRunLease,
 } from "@/services/ai/chat/lease.service";
 import type {
@@ -211,6 +212,42 @@ export function supersededMessage(message: TChatMessage): TChatMessage {
 }
 
 /**
+ * True when `message` has approved calls without output while a run holds its
+ * lease: a continuation (or its retry) may be running them right now.
+ * Read-only, so a new message can be refused before it is charged.
+ */
+export function approvalsRunning(
+  message: TChatMessage | undefined,
+  now: Date,
+): boolean {
+  return (
+    message !== undefined &&
+    unexecutedApprovals(message).length > 0 &&
+    !leaseClaimable(message, now)
+  );
+}
+
+/** The 409 for a new message while approved calls may still be running. */
+export const approvalInProgress = () =>
+  new ChatError(HTTP_STATUS.CONFLICT, "Approval in progress, retry");
+
+/**
+ * What a new message writes over `message`: its open calls closed. With
+ * approved calls among them it also keeps the lease `supersedeApprovals` took
+ * at `now`, so a retry that read the message before that claim no longer
+ * matches it and cannot run the calls after they were denied.
+ */
+export function supersedeUpdate(
+  message: TChatMessage,
+  now: Date,
+): TChatMessage {
+  const superseded = supersededMessage(message);
+  return unexecutedApprovals(message).length > 0
+    ? withRunLease(superseded, now)
+    : superseded;
+}
+
+/**
  * A new user message closes the open calls of the last message
  * (`supersededMessage`), so the history stays valid and a stale action can't
  * run. An approved call without output would never run once a user message
@@ -218,7 +255,7 @@ export function supersededMessage(message: TChatMessage): TChatMessage {
  *
  * Approved calls are settled only while no run holds the message's lease:
  * taking it first means a continuation (or its retry) is not running them
- * right now, and cannot start until the settle is stored.
+ * right now, and the stored result keeps that lease (`supersedeUpdate`).
  */
 export async function supersedeApprovals(
   admin: TSupabaseAdminClient,
@@ -230,24 +267,20 @@ export async function supersedeApprovals(
   const unexecuted = unexecutedApprovals(last);
   if (!last || pending.length + unexecuted.length === 0) return messages;
 
-  const inProgress = new ChatError(
-    HTTP_STATUS.CONFLICT,
-    "Approval in progress, retry",
-  );
+  const now = new Date();
   if (
     unexecuted.length > 0 &&
-    !(await claimRunLease(admin, sessionId, last, new Date()))
+    !(await claimRunLease(admin, sessionId, last, now))
   ) {
-    // A continuation (or its retry) may be running these calls right now.
-    throw inProgress;
+    throw approvalInProgress();
   }
   const updated = await updateIfUnchanged(
     admin,
     sessionId,
-    supersededMessage(last),
+    supersedeUpdate(last, now),
     [...pending, ...unexecuted],
   );
   // A concurrent request decided these calls first.
-  if (!updated) throw inProgress;
+  if (!updated) throw approvalInProgress();
   return [...messages.slice(0, -1), updated];
 }

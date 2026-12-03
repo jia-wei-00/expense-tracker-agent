@@ -1,7 +1,13 @@
-import { SUPERSEDED_REASON, UNEXECUTED_REASON } from "@/constants/ai";
 import {
+  RUN_LEASE_MS,
+  SUPERSEDED_REASON,
+  UNEXECUTED_REASON,
+} from "@/constants/ai";
+import {
+  approvalsRunning,
   pendingApprovals,
   supersededMessage,
+  supersedeUpdate,
   unexecutedApprovals,
 } from "@/services/ai/chat/approval.service";
 import type { TChatMessage, TChatMessagePart } from "@/types/ai";
@@ -83,5 +89,50 @@ describe("supersededMessage", () => {
     ]);
     expect(unexecutedApprovals(settled)).toEqual([]);
     expect(pendingApprovals(settled)).toEqual([]);
+  });
+});
+
+describe("supersedeUpdate", () => {
+  const now = new Date("2026-12-03T10:00:00.000Z");
+  const read = {
+    ...assistantWith([approvedUnexecuted]),
+    metadata: { runStartedAt: "2026-12-03T09:00:00.000Z", savedAt: "2026-12-03T09:00:01.000Z" },
+  };
+
+  it("settled approved calls keep the lease taken for them", () => {
+    const written = supersedeUpdate(read, now);
+
+    // A retry that read `read` matches the old lease; it no longer does.
+    expect(written.metadata?.runStartedAt).toBe(now.toISOString());
+    expect(unexecutedApprovals(written)).toEqual([]);
+  });
+
+  it("only pending calls take no lease", () => {
+    const written = supersedeUpdate(assistantWith([pending]), now);
+    expect(written.metadata?.runStartedAt).toBeUndefined();
+  });
+});
+
+describe("approvalsRunning", () => {
+  const now = new Date("2026-12-03T10:00:00.000Z");
+  const leased = (ms: number): TChatMessage => ({
+    ...assistantWith([approvedUnexecuted]),
+    metadata: { runStartedAt: new Date(now.getTime() - ms).toISOString() },
+  });
+
+  it("approved calls under a held lease are running", () => {
+    expect(approvalsRunning(leased(30 * 1000), now)).toBe(true);
+  });
+
+  it("an expired lease, no approved calls or no message are not running", () => {
+    expect(approvalsRunning(leased(RUN_LEASE_MS), now)).toBe(false);
+    expect(approvalsRunning(assistantWith([approvedUnexecuted]), now)).toBe(false);
+    expect(
+      approvalsRunning(
+        { ...assistantWith([done]), metadata: leased(0).metadata },
+        now,
+      ),
+    ).toBe(false);
+    expect(approvalsRunning(undefined, now)).toBe(false);
   });
 });

@@ -135,6 +135,21 @@ describe("cutBackToLastToolResult", () => {
     );
   });
 
+  it("unresolved earlier tool part is cut", () => {
+    // A call left without a result must never be kept, even before a result.
+    const reply = assistantWith([
+      ran,
+      text("a"),
+      approvedUnexecuted,
+      { ...ran, toolCallId: "call-5" },
+      text("b"),
+    ]);
+    expect(cutBackToLastToolResult(reply)).toEqual(assistantWith([ran]));
+    expect(
+      cutBackToLastToolResult(assistantWith([pending, ran])),
+    ).toBeUndefined();
+  });
+
   it("is undefined without a tool result", () => {
     expect(
       cutBackToLastToolResult(assistantWith([text("a"), pending])),
