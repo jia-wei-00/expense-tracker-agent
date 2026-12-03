@@ -1,5 +1,9 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+import { CLIENT_FEATURES_HEADER, MAX_AI_BODY_BYTES } from "@/constants/ai";
+import { HTTP_STATUS } from "@/constants/error";
+import { errorResponse } from "@/libs/response";
 import { withSupabase } from "@supabase/server/adapters/hono";
 import zValidator from "@/middlewares/zod.validator";
 import { chatSchema, scanSchema } from "@/schemas/ai";
@@ -15,10 +19,21 @@ ai.use(
   "*",
   cors({
     origin: (origin, c) => c.env.CORS_ORIGIN || origin,
-    allowHeaders: ["Content-Type", "Authorization"],
+    allowHeaders: ["Content-Type", "Authorization", CLIENT_FEATURES_HEADER],
     allowMethods: ["GET", "POST", "OPTIONS"],
   }),
 );
+// Before auth, so an oversized body is refused without being read.
+const aiBodyLimit = bodyLimit({
+  maxSize: MAX_AI_BODY_BYTES,
+  onError: (c) =>
+    errorResponse(c, {
+      status: HTTP_STATUS.PAYLOAD_TOO_LARGE,
+      title: "Request too large",
+    }),
+});
+ai.use("/chat", aiBodyLimit);
+ai.use("/scan", aiBodyLimit);
 ai.use("*", withSupabase({ auth: "user" }));
 ai.use("*", requirePlan({ plans: ["plus", "pro"] }));
 ai.use("*", braintrust);

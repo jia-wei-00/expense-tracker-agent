@@ -1,3 +1,4 @@
+import { toolResult } from "@/schemas/tool-result.schema";
 import { z } from "zod";
 
 /**
@@ -116,18 +117,6 @@ export const deleteExpenseSchema = z.object({
       "Ids of every expense record to delete. Pass all records the user asked to delete in one call.",
     ),
 });
-
-/**
- * Tool outputs share a uniform envelope so the SDK's `outputSchema` validates
- * both the success and error paths at runtime. The SDK only runs Zod *object*
- * schemas as validators, so this stays a plain object rather than a union.
- */
-const toolResult = <T extends z.ZodType>(data: T) =>
-  z.object({
-    ok: z.boolean(),
-    data: data.optional(),
-    error: z.string().optional(),
-  });
 
 const categorySchema = z.object({
   id: z.number().int(),

@@ -1,4 +1,4 @@
-import { CACHE_TTL } from "@/constants/cache";
+import { CACHE_KEY_VERSION, CACHE_TTL } from "@/constants/cache";
 import { cacheKey, getOrSet } from "@/libs/cache";
 import {
   addExpenseOutputSchema,
@@ -18,26 +18,13 @@ import {
 } from "@/schemas/expense";
 import type { TContext } from "@/types/common";
 import type { TablesUpdate } from "@/types/database";
-import { sortKeys, toJson } from "@/utils/json";
+import { toMessage, toModelOutput } from "@/utils/tool-output";
 import { tool } from "ai";
-
-/** Best-effort human-readable message from an unknown thrown value. */
-const toMessage = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
-
-/**
- * A tool result as the model sees it, keys sorted. Replayed history comes from
- * `chat_message` (`jsonb`, which reorders keys), and Anthropic rejects a
- * thinking block once an earlier tool result's text changes, so the live run
- * and every replay must render the same text.
- */
-const toModelOutput = ({ output }: { output: unknown }) => ({
-  type: "json" as const,
-  value: sortKeys(toJson(output)),
-});
 
 /**
  * The user's expense/income categories, read through the per-user KV cache.
+ * Filtered by the verified user id as well as RLS: the result is cached under
+ * that user's key, so it must never depend on the read policy alone.
  * Throws when unauthenticated or on a query error.
  */
 export const getCategories = (c: TContext) => {
@@ -47,12 +34,13 @@ export const getCategories = (c: TContext) => {
 
   return getOrSet(
     c.env.CACHE,
-    cacheKey("categories", userId),
+    cacheKey("categories", CACHE_KEY_VERSION.CATEGORIES, userId),
     CACHE_TTL.CATEGORIES,
     async () => {
       const { data, error } = await supabase
         .from("expense_category")
         .select("id, name, is_expense")
+        .eq("user_id", userId)
         .order("name");
 
       if (error) throw new Error(error.message);
@@ -248,12 +236,17 @@ export const expenseTools = (c: TContext) => {
 
         const missing = ids.filter((id) => !data.some((row) => row.id === id));
         if (data.length === 0) {
-          return { ok: false, error: `No expenses found with ids ${ids.join(", ")}` };
+          return {
+            ok: false,
+            error: `No expenses found with ids ${ids.join(", ")}`,
+          };
         }
         return {
           ok: true,
           data,
-          ...(missing.length > 0 && { error: `Not found: ${missing.join(", ")}` }),
+          ...(missing.length > 0 && {
+            error: `Not found: ${missing.join(", ")}`,
+          }),
         };
       },
     }),

@@ -5,6 +5,16 @@ approval decisions); history is loaded and persisted server-side.
 
 All requests need `Authorization: Bearer <supabase access_token>`.
 
+`POST /ai/chat` also accepts an optional `X-Client-Features` header: a
+comma-separated list of tokens (trimmed, case-insensitive) saying what the app
+can render. Send `X-Client-Features: approval-card` only if the app can show
+approval cards for every write tool. Without it, the recurring and budget write
+tools (`addRecurring`, `updateRecurring`, `setRecurringActive`,
+`deleteRecurring`, `setBudget`, `deleteBudget`) are not offered to the model;
+read tools are always offered. Stored history from any device still loads.
+Send the header on every `POST /ai/chat` (new message, approvals and retry):
+each request builds the tool set the model is offered for that run.
+
 ## Sessions and history: read directly from Supabase
 
 RLS limits both tables to the signed-in user. The client may **read**
@@ -66,7 +76,35 @@ pending call in the last assistant message must be answered in one request:
 The server executes approved calls with the **stored** arguments and streams the
 continuation of the same assistant message. A rejected call is stored as
 `state: "output-denied"`; sending a new message instead cancels the pending
-calls the same way.
+calls the same way. Every other tool call of the last reply that has no result
+is closed the same way (`output-denied`, with an `approval.reason`) when a new
+message is sent instead of a retry: approved calls whose run failed before they
+executed, and calls a failed reply stored mid-run (a call whose input was still
+streaming is dropped). While such calls may still be running (their run started
+under 3 minutes ago), a new message is `409 Approval in progress, retry` and is
+not charged.
+
+**Retry a failed turn**
+
+```json
+{ "sessionId": "uuid", "retry": true }
+```
+
+Reruns the last turn of the session when it failed for reasons that are not the
+user's (network, 5xx, stream error). Free: it never consumes the monthly limit.
+The server decides what to do from the stored history:
+
+| Last stored state | Retry does |
+|---|---|
+| user message with no assistant reply, stored within the last 15 minutes | runs the agent again on the stored history |
+| assistant reply with `metadata.error: true` | replaces it (same message id) with a fresh run; tool results it already has are kept, so a write that ran is never redone |
+| approved tool calls that never ran | runs the continuation, executing them once |
+| pending approvals, a user message older than 15 minutes, or anything else | `409 Nothing to retry` |
+
+The response is the same UI message stream as a new message. A retry while the
+first run may still be going (within 3 minutes of its start) is
+`409 Reply still running`. After a `409`, reload the transcript from
+`chat_message`.
 
 **Errors** (`application/problem+json`, returned before streaming starts)
 
@@ -74,16 +112,21 @@ calls the same way.
 |---|---|
 | 402 | No active subscription — see `docs/subscription-api.md` |
 | 404 | Session not found / not yours |
-| 409 | No pending approval, unknown or already answered `callId`, reused message id |
+| 403 | Input turned off by a feature flag (`detail` says which) |
+| 409 | No pending approval, unknown or already answered `callId`, reused message id, approval in progress; retry: `Nothing to retry`, `Reply still running` |
 | 410 | Approval older than 10 minutes — send a new message instead |
-| 422 | Invalid body, or not every pending call was answered |
+| 413 | Request body over 8 MB |
+| 422 | Invalid body (including more than 4 files, or a `data:` file over 5 MB), `File URL not allowed` (an `https:` URL outside `${SUPABASE_URL}/storage/v1/object/public/`), or not every pending call was answered |
 | 429 | Monthly AI limit reached; body carries `used`, `quota`, `period` |
 
 Each new `message` consumes one chat unit of the monthly limit; `approvals`
-requests are free. See `docs/subscription-api.md` for limits per tier.
+and `retry` requests are free. See `docs/subscription-api.md` for limits per tier.
 
 **Metadata**: the assistant message's `metadata.usage` (`inputTokens`,
 `outputTokens`, `totalTokens`) arrives on `finish`, for the context meter.
+A stored reply whose run failed mid-stream carries `metadata.error: true` (what
+streamed before the failure is kept); show "Couldn't get a reply. [Retry]"
+under it. A reply that succeeds (including a retried one) has no `error` key.
 
 ### React Native wiring
 
@@ -131,6 +174,9 @@ Stateless receipt extraction; nothing is stored.
 { "url": "https://… or data:image/jpeg;base64,…", "mediaType": "image/jpeg" }
 ```
 
+`url` follows the chat file rules: a base64 `data:` URL of at most 5 MB decoded,
+or an `https:` URL under `${SUPABASE_URL}/storage/v1/object/public/`.
+
 Response: one proposed `expense` row per category on the receipt (at least one):
 
 ```json
@@ -151,4 +197,7 @@ Response: one proposed `expense` row per category on the receipt (at least one):
   format of the `expense.spend_date` column (`timestamp without time zone`). All
   entries share it; a receipt with a date but no time gives `T00:00:00`.
 
-`422` when no expense could be read from the image.
+Errors (`application/problem+json`): `413` when the body is over 8 MB; `422`
+for an invalid body (including a `data:` URL over 5 MB or not base64), `File URL
+not allowed` (refused before a scan unit is consumed), or when no expense could
+be read from the image.

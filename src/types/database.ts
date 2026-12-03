@@ -45,6 +45,7 @@ export type Database = {
           client_id: string;
           created_at: string;
           id: number;
+          updated_at: string;
           user_id: string;
         };
         Insert: {
@@ -53,6 +54,7 @@ export type Database = {
           client_id?: string;
           created_at?: string;
           id?: number;
+          updated_at?: string;
           user_id?: string;
         };
         Update: {
@@ -61,6 +63,7 @@ export type Database = {
           client_id?: string;
           created_at?: string;
           id?: number;
+          updated_at?: string;
           user_id?: string;
         };
         Relationships: [
@@ -142,6 +145,7 @@ export type Database = {
           is_expense: boolean | null;
           name: string | null;
           spend_date: string | null;
+          updated_at: string;
           user_id: string | null;
         };
         Insert: {
@@ -153,6 +157,7 @@ export type Database = {
           is_expense?: boolean | null;
           name?: string | null;
           spend_date?: string | null;
+          updated_at?: string;
           user_id?: string | null;
         };
         Update: {
@@ -164,6 +169,7 @@ export type Database = {
           is_expense?: boolean | null;
           name?: string | null;
           spend_date?: string | null;
+          updated_at?: string;
           user_id?: string | null;
         };
         Relationships: [
@@ -183,6 +189,7 @@ export type Database = {
           id: number;
           is_expense: boolean | null;
           name: string | null;
+          updated_at: string;
           user_id: string | null;
         };
         Insert: {
@@ -191,6 +198,7 @@ export type Database = {
           id?: number;
           is_expense?: boolean | null;
           name?: string | null;
+          updated_at?: string;
           user_id?: string | null;
         };
         Update: {
@@ -199,6 +207,7 @@ export type Database = {
           id?: number;
           is_expense?: boolean | null;
           name?: string | null;
+          updated_at?: string;
           user_id?: string | null;
         };
         Relationships: [];
@@ -229,6 +238,7 @@ export type Database = {
           interest_rate: number | null;
           name: string | null;
           total_amount: number | null;
+          updated_at: string;
           user_id: string | null;
         };
         Insert: {
@@ -238,6 +248,7 @@ export type Database = {
           interest_rate?: number | null;
           name?: string | null;
           total_amount?: number | null;
+          updated_at?: string;
           user_id?: string | null;
         };
         Update: {
@@ -247,6 +258,7 @@ export type Database = {
           interest_rate?: number | null;
           name?: string | null;
           total_amount?: number | null;
+          updated_at?: string;
           user_id?: string | null;
         };
         Relationships: [];
@@ -259,6 +271,7 @@ export type Database = {
           id: number;
           loan: number | null;
           pay_date: string | null;
+          updated_at: string;
           user_id: string | null;
         };
         Insert: {
@@ -268,6 +281,7 @@ export type Database = {
           id?: number;
           loan?: number | null;
           pay_date?: string | null;
+          updated_at?: string;
           user_id?: string | null;
         };
         Update: {
@@ -277,6 +291,7 @@ export type Database = {
           id?: number;
           loan?: number | null;
           pay_date?: string | null;
+          updated_at?: string;
           user_id?: string | null;
         };
         Relationships: [
