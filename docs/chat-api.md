@@ -76,10 +76,13 @@ pending call in the last assistant message must be answered in one request:
 The server executes approved calls with the **stored** arguments and streams the
 continuation of the same assistant message. A rejected call is stored as
 `state: "output-denied"`; sending a new message instead cancels the pending
-calls the same way. Approved calls whose run failed before they executed are
-closed the same way (`output-denied`) when a new message is sent instead of a
-retry. While such calls may still be running (their run started under 3 minutes
-ago), a new message is `409 Approval in progress, retry` and is not charged.
+calls the same way. Every other tool call of the last reply that has no result
+is closed the same way (`output-denied`, with an `approval.reason`) when a new
+message is sent instead of a retry: approved calls whose run failed before they
+executed, and calls a failed reply stored mid-run (a call whose input was still
+streaming is dropped). While such calls may still be running (their run started
+under 3 minutes ago), a new message is `409 Approval in progress, retry` and is
+not charged.
 
 **Retry a failed turn**
 
@@ -93,10 +96,10 @@ The server decides what to do from the stored history:
 
 | Last stored state | Retry does |
 |---|---|
-| user message with no assistant reply | runs the agent again on the stored history |
+| user message with no assistant reply, stored within the last 15 minutes | runs the agent again on the stored history |
 | assistant reply with `metadata.error: true` | replaces it (same message id) with a fresh run; tool results it already has are kept, so a write that ran is never redone |
 | approved tool calls that never ran | runs the continuation, executing them once |
-| pending approvals, or anything else | `409 Nothing to retry` |
+| pending approvals, a user message older than 15 minutes, or anything else | `409 Nothing to retry` |
 
 The response is the same UI message stream as a new message. A retry while the
 first run may still be going (within 3 minutes of its start) is
@@ -171,6 +174,9 @@ Stateless receipt extraction; nothing is stored.
 { "url": "https://… or data:image/jpeg;base64,…", "mediaType": "image/jpeg" }
 ```
 
+`url` follows the chat file rules: a base64 `data:` URL of at most 5 MB decoded,
+or an `https:` URL under `${SUPABASE_URL}/storage/v1/object/public/`.
+
 Response: one proposed `expense` row per category on the receipt (at least one):
 
 ```json
@@ -191,4 +197,7 @@ Response: one proposed `expense` row per category on the receipt (at least one):
   format of the `expense.spend_date` column (`timestamp without time zone`). All
   entries share it; a receipt with a date but no time gives `T00:00:00`.
 
-`422` when no expense could be read from the image.
+Errors (`application/problem+json`): `413` when the body is over 8 MB; `422`
+for an invalid body (including a `data:` URL over 5 MB or not base64), `File URL
+not allowed` (refused before a scan unit is consumed), or when no expense could
+be read from the image.

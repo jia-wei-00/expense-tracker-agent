@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatSchema } from "@/schemas/ai";
+import { chatSchema, scanSchema } from "@/schemas/ai";
 import { MAX_DATA_URL_BYTES } from "@/constants/ai";
 
 const file = (url = "https://proj.supabase.co/storage/v1/object/public/a.jpg") => ({
@@ -42,5 +42,27 @@ describe("chatSchema retry", () => {
   });
   it("retry false is rejected", () => {
     expect(chatSchema.safeParse({ sessionId: crypto.randomUUID(), retry: false }).success).toBe(false);
+  });
+});
+
+describe("scanSchema file limits", () => {
+  const scan = (url: string) => ({ url, mediaType: "image/jpeg" });
+
+  it("storage url parses", () => {
+    expect(scanSchema.safeParse(scan("https://proj.supabase.co/storage/v1/object/public/a.jpg")).success).toBe(true);
+  });
+  it("http url fails", () => {
+    expect(scanSchema.safeParse(scan("http://proj.supabase.co/storage/v1/object/public/a.jpg")).success).toBe(false);
+  });
+  it("data url of exactly 5 MB parses", () => {
+    const exact = `data:image/png;base64,${btoa("a".repeat(MAX_DATA_URL_BYTES))}`;
+    expect(scanSchema.safeParse(scan(exact)).success).toBe(true);
+  });
+  it("oversized data url fails", () => {
+    const big = `data:image/png;base64,${btoa("a".repeat(MAX_DATA_URL_BYTES + 1))}`;
+    expect(scanSchema.safeParse(scan(big)).success).toBe(false);
+  });
+  it("non-base64 data url fails", () => {
+    expect(scanSchema.safeParse(scan("data:image/png,%89PNG")).success).toBe(false);
   });
 });

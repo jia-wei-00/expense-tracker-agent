@@ -1,6 +1,6 @@
--- Applied to production on 2026-12-03 as three migrations:
--- local_first_sync_updated_at (section 1), local_first_sync_push_endpoint
--- (section 2) and local_first_sync_wrap_plan_check (section 3), because the
+-- Applied to production on 2026-12-03 as three migrations, in this order:
+-- local_first_sync_updated_at (section 1), local_first_sync_wrap_plan_check
+-- (section 3) and local_first_sync_push_endpoint (section 2), because the
 -- single file needed an interactive confirmation. Section 3 used ALTER POLICY
 -- instead of drop + create; the names and effect are identical.
 -- Two-way sync for local-first paid devices
@@ -323,4 +323,3 @@ alter policy "plan users insert own recurring expenses" on public.recurring_expe
 alter policy "plan users update own recurring expenses" on public.recurring_expense
   using ((select auth.uid()) = user_id and (select public.has_active_plan()))
   with check ((select auth.uid()) = user_id and (select public.has_active_plan()));
-

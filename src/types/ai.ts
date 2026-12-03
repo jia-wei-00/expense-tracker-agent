@@ -42,6 +42,24 @@ export type TReadReplyResult = {
 export type TApprovalRespondedToolPart = Extract<TToolPart, { state: "approval-responded" }>;
 
 /**
+ * A tool call still without a result: input streaming, running, waiting for a
+ * decision, or decided but not run.
+ */
+export type TOpenToolPart = Extract<
+  TToolPart,
+  {
+    state:
+      | "input-streaming"
+      | "input-available"
+      | "approval-requested"
+      | "approval-responded";
+  }
+>;
+
+/** An open call that reached the model with its full input (all but `input-streaming`). */
+export type TSettleableToolPart = Exclude<TOpenToolPart, { state: "input-streaming" }>;
+
+/**
  * What a retry does with the last stored turn: run the agent again on a user
  * message left without a reply, replace a failed reply (continuing `base`,
  * its cut-back to the last tool result, when it has one), or run approved

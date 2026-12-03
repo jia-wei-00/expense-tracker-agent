@@ -1,4 +1,4 @@
-import { CACHE_TTL } from "@/constants/cache";
+import { CACHE_KEY_VERSION, CACHE_TTL } from "@/constants/cache";
 import { cacheKey, getOrSet } from "@/libs/cache";
 import {
   addExpenseOutputSchema,
@@ -23,6 +23,8 @@ import { tool } from "ai";
 
 /**
  * The user's expense/income categories, read through the per-user KV cache.
+ * Filtered by the verified user id as well as RLS: the result is cached under
+ * that user's key, so it must never depend on the read policy alone.
  * Throws when unauthenticated or on a query error.
  */
 export const getCategories = (c: TContext) => {
@@ -32,12 +34,13 @@ export const getCategories = (c: TContext) => {
 
   return getOrSet(
     c.env.CACHE,
-    cacheKey("categories", userId),
+    cacheKey("categories", CACHE_KEY_VERSION.CATEGORIES, userId),
     CACHE_TTL.CATEGORIES,
     async () => {
       const { data, error } = await supabase
         .from("expense_category")
         .select("id, name, is_expense")
+        .eq("user_id", userId)
         .order("name");
 
       if (error) throw new Error(error.message);

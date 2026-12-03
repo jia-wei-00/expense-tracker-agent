@@ -8,6 +8,13 @@ export const PENDING_TTL_MS = 10 * 60 * 1000;
  */
 export const RUN_LEASE_MS = 3 * 60 * 1000;
 
+/**
+ * How long after a user message was stored a free retry may rerun it. Users
+ * may delete their own messages, so without a window deleting the reply would
+ * turn one metered message into unlimited free reruns.
+ */
+export const RETRY_RERUN_WINDOW_MS = 15 * 60 * 1000;
+
 /** Most recent stored messages replayed to the model per turn. */
 export const CHAT_HISTORY_LIMIT = 40;
 
@@ -27,6 +34,10 @@ export const SUPERSEDED_REASON = "The user sent a new message instead of answeri
 export const UNEXECUTED_REASON =
   "The user approved this action, but it was interrupted before it finished. Treat it as not done.";
 
+/** Denial reason for a call left without a result (its run failed mid-call) when the user moves on. */
+export const INTERRUPTED_REASON =
+  "This action was interrupted before it returned a result. Treat it as not done.";
+
 /** `chat_message.type` for each `UIMessage` role (column has a check constraint). */
 export const MESSAGE_TYPE_BY_ROLE = {
   user: "human",
@@ -40,8 +51,8 @@ export const MAX_FILE_PARTS = 4;
 /** Max decoded size of one `data:` file part. */
 export const MAX_DATA_URL_BYTES = 5 * 1024 * 1024;
 
-/** Max request body for `POST /ai/chat` (a few base64 images plus overhead). */
-export const MAX_CHAT_BODY_BYTES = 8 * 1024 * 1024;
+/** Max request body for `POST /ai/chat` and `POST /ai/scan` (a few base64 images plus overhead). */
+export const MAX_AI_BODY_BYTES = 8 * 1024 * 1024;
 
 /** Path prefix of public Supabase Storage objects; the only remote file URLs accepted. */
 export const STORAGE_PUBLIC_PATH = "/storage/v1/object/public/";

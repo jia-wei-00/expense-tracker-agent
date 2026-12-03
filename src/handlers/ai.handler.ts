@@ -3,7 +3,10 @@ import { HTTP_STATUS } from "@/constants/error";
 import { errorResponse, successResponse } from "@/libs/response";
 import { chatAgent } from "@/services/ai/agents/chat.agent";
 import { ChatError } from "@/services/ai/chat/chat.error";
-import { assertFileUrlsAllowed } from "@/services/ai/chat/file-policy.service";
+import {
+  assertFileUrlAllowed,
+  assertFileUrlsAllowed,
+} from "@/services/ai/chat/file-policy.service";
 import { prepareRetry } from "@/services/ai/chat/retry.service";
 import { startChatRun } from "@/services/ai/chat/run.service";
 import { prepareTurn } from "@/services/ai/chat/turn.service";
@@ -125,8 +128,11 @@ export async function aiScan(c: TValidContext<TAiScan>) {
   try {
     if (!userClaims)
       throw new ChatError(HTTP_STATUS.UNAUTHORIZED, "Not authenticated");
+    const body = c.req.valid("json");
+    // Before the charge: a refused URL costs no scan.
+    assertFileUrlAllowed(body.url, c.env.SUPABASE_URL);
     await consumeAiUsage(supabaseAdmin, userClaims.id, "scan");
-    const expenses = await scanReceipt(c, c.req.valid("json"));
+    const expenses = await scanReceipt(c, body);
 
     return successResponse(c, { data: expenses });
   } catch (error) {

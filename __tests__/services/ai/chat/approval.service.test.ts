@@ -1,13 +1,8 @@
+import { RUN_LEASE_MS } from "@/constants/ai";
 import {
-  RUN_LEASE_MS,
-  SUPERSEDED_REASON,
-  UNEXECUTED_REASON,
-} from "@/constants/ai";
-import {
-  approvalsRunning,
+  openToolCalls,
   pendingApprovals,
-  supersededMessage,
-  supersedeUpdate,
+  toolCallsRunning,
   unexecutedApprovals,
 } from "@/services/ai/chat/approval.service";
 import type { TChatMessage, TChatMessagePart } from "@/types/ai";
@@ -68,52 +63,22 @@ describe("pendingApprovals", () => {
   });
 });
 
-describe("supersededMessage", () => {
-  it("new message settles approved calls that never ran as denied", () => {
-    const settled = supersededMessage(
-      assistantWith([done, approvedUnexecuted, pending]),
-    );
-
-    expect(settled.parts).toEqual([
-      done,
-      {
-        ...approvedUnexecuted,
-        state: "output-denied",
-        approval: { id: "approval-1", approved: false, reason: UNEXECUTED_REASON },
-      },
-      {
-        ...pending,
-        state: "output-denied",
-        approval: { id: "approval-2", approved: false, reason: SUPERSEDED_REASON },
-      },
-    ]);
-    expect(unexecutedApprovals(settled)).toEqual([]);
-    expect(pendingApprovals(settled)).toEqual([]);
+describe("openToolCalls", () => {
+  it("lists every tool call without a result", () => {
+    const running: TChatMessagePart = {
+      type: "tool-listExpenses",
+      toolCallId: "call-running",
+      state: "input-available",
+      input: { limit: 5 },
+    };
+    expect(
+      openToolCalls(assistantWith([done, running, approvedUnexecuted, pending])),
+    ).toEqual([running, approvedUnexecuted, pending]);
+    expect(openToolCalls(undefined)).toEqual([]);
   });
 });
 
-describe("supersedeUpdate", () => {
-  const now = new Date("2026-12-03T10:00:00.000Z");
-  const read = {
-    ...assistantWith([approvedUnexecuted]),
-    metadata: { runStartedAt: "2026-12-03T09:00:00.000Z", savedAt: "2026-12-03T09:00:01.000Z" },
-  };
-
-  it("settled approved calls keep the lease taken for them", () => {
-    const written = supersedeUpdate(read, now);
-
-    // A retry that read `read` matches the old lease; it no longer does.
-    expect(written.metadata?.runStartedAt).toBe(now.toISOString());
-    expect(unexecutedApprovals(written)).toEqual([]);
-  });
-
-  it("only pending calls take no lease", () => {
-    const written = supersedeUpdate(assistantWith([pending]), now);
-    expect(written.metadata?.runStartedAt).toBeUndefined();
-  });
-});
-
-describe("approvalsRunning", () => {
+describe("toolCallsRunning", () => {
   const now = new Date("2026-12-03T10:00:00.000Z");
   const leased = (ms: number): TChatMessage => ({
     ...assistantWith([approvedUnexecuted]),
@@ -121,18 +86,38 @@ describe("approvalsRunning", () => {
   });
 
   it("approved calls under a held lease are running", () => {
-    expect(approvalsRunning(leased(30 * 1000), now)).toBe(true);
+    expect(toolCallsRunning(leased(30 * 1000), now)).toBe(true);
+  });
+
+  it("a call stored mid-run under a held lease is running", () => {
+    const midRun: TChatMessage = {
+      ...assistantWith([
+        {
+          type: "tool-listExpenses",
+          toolCallId: "call-running",
+          state: "input-available",
+          input: { limit: 5 },
+        },
+      ]),
+      metadata: leased(30 * 1000).metadata,
+    };
+    expect(toolCallsRunning(midRun, now)).toBe(true);
+  });
+
+  it("pending approvals under a held lease are not running", () => {
+    const waiting = { ...assistantWith([pending]), metadata: leased(0).metadata };
+    expect(toolCallsRunning(waiting, now)).toBe(false);
   });
 
   it("an expired lease, no approved calls or no message are not running", () => {
-    expect(approvalsRunning(leased(RUN_LEASE_MS), now)).toBe(false);
-    expect(approvalsRunning(assistantWith([approvedUnexecuted]), now)).toBe(false);
+    expect(toolCallsRunning(leased(RUN_LEASE_MS), now)).toBe(false);
+    expect(toolCallsRunning(assistantWith([approvedUnexecuted]), now)).toBe(false);
     expect(
-      approvalsRunning(
+      toolCallsRunning(
         { ...assistantWith([done]), metadata: leased(0).metadata },
         now,
       ),
     ).toBe(false);
-    expect(approvalsRunning(undefined, now)).toBe(false);
+    expect(toolCallsRunning(undefined, now)).toBe(false);
   });
 });

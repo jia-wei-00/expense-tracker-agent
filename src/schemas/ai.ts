@@ -3,6 +3,16 @@ import { addExpenseSchema } from "@/schemas/expense";
 import { dataUrlByteLength } from "@/utils/file-url";
 import { z } from "zod";
 
+/**
+ * True unless `url` is a `data:` URL over `MAX_DATA_URL_BYTES`. Fails closed:
+ * only base64 data URLs have a measurable size, so other ones are refused.
+ */
+function withinDataUrlLimit(url: string): boolean {
+  if (!url.startsWith("data:")) return true;
+  const bytes = dataUrlByteLength(url);
+  return bytes !== null && bytes <= MAX_DATA_URL_BYTES;
+}
+
 const textPartSchema = z.object({
   type: z.literal("text"),
   text: z.string().min(1).max(4000),
@@ -33,15 +43,7 @@ const userMessageSchema = z.object({
     )
     .refine(
       (parts) =>
-        parts.every(
-          (part) => {
-            if (part.type !== "file" || !part.url.startsWith("data:"))
-              return true;
-            // Fail closed: only base64 data URLs have a measurable size.
-            const bytes = dataUrlByteLength(part.url);
-            return bytes !== null && bytes <= MAX_DATA_URL_BYTES;
-          },
-        ),
+        parts.every((part) => part.type !== "file" || withinDataUrlLimit(part.url)),
       { message: "File too large" },
     ),
 });
@@ -97,9 +99,14 @@ export const leaseHolderSchema = z.looseObject({
     .optional(),
 });
 
-/** `POST /ai/scan`: a receipt image to extract expenses from. */
+/**
+ * `POST /ai/scan`: a receipt image to extract expenses from. Same file rules
+ * as a chat file part; the host policy is `assertScanUrlAllowed`.
+ */
 export const scanSchema = z.object({
-  url: z.url({ protocol: /^(https|data)$/ }),
+  url: z
+    .url({ protocol: /^(https|data)$/ })
+    .refine(withinDataUrlLimit, { message: "File too large" }),
   mediaType: z.string().regex(/^image\//),
 });
 

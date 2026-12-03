@@ -53,6 +53,9 @@ function hasRun(message: TChatMessage, toolCallId: string): boolean {
  * every call approved in `before` has run. The write is then on record before
  * the model answers, so a failure while it answers is retried as a resend,
  * never as a second write.
+ *
+ * A failed save is logged, never thrown: the reply must still be read to its
+ * end so the final save records the outputs and the lease is released.
  */
 export function saveOnceRun(
   before: TChatMessage,
@@ -66,7 +69,11 @@ export function saveOnceRun(
     if (saved || callIds.length === 0) return;
     if (!callIds.every((toolCallId) => hasRun(snapshot, toolCallId))) return;
     saved = true;
-    await save(snapshot);
+    try {
+      await save(snapshot);
+    } catch (error) {
+      console.error("chat run: checkpoint save failed:", error);
+    }
   };
 }
 

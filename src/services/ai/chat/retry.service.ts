@@ -1,3 +1,4 @@
+import { RETRY_RERUN_WINDOW_MS } from "@/constants/ai";
 import { HTTP_STATUS } from "@/constants/error";
 import {
   pendingApprovals,
@@ -56,15 +57,34 @@ export function cutBackToLastToolResult(
 }
 
 /**
- * What a retry does with the stored history, or `null` when there is nothing
- * to retry. Approved calls that never ran come first: even on a reply marked
- * `metadata.error`, they must run (once) before anything else. Pending
- * approvals wait for the user's answer, not a retry.
+ * True when user message `message` was stored at most `RETRY_RERUN_WINDOW_MS`
+ * before `now`. A missing or unreadable `savedAt` fails closed.
  */
-export function classifyRetry(messages: TChatMessage[]): TRetryPlan | null {
+function withinRerunWindow(message: TChatMessage, now: Date): boolean {
+  const savedAt = Date.parse(message.metadata?.savedAt ?? "");
+  return (
+    !Number.isNaN(savedAt) && now.getTime() - savedAt <= RETRY_RERUN_WINDOW_MS
+  );
+}
+
+/**
+ * What a retry does at `now` with the stored history, or `null` when there is
+ * nothing to retry. A user message left without a reply is rerun only within
+ * `RETRY_RERUN_WINDOW_MS` of being stored. Approved calls that never ran come
+ * first: even on a reply marked `metadata.error`, they must run (once) before
+ * anything else. Pending approvals wait for the user's answer, not a retry.
+ */
+export function classifyRetry(
+  messages: TChatMessage[],
+  now: Date,
+): TRetryPlan | null {
   const last = messages.at(-1);
   if (!last) return null;
-  if (last.role === "user") return { kind: "rerun", leaseMessage: last };
+  if (last.role === "user") {
+    return withinRerunWindow(last, now)
+      ? { kind: "rerun", leaseMessage: last }
+      : null;
+  }
   if (unexecutedApprovals(last).length > 0) {
     return { kind: "continue", leaseMessage: last };
   }
@@ -115,11 +135,11 @@ export async function prepareRetry(
     throw new ChatError(HTTP_STATUS.NOT_FOUND, "Chat session not found");
   }
   const history = await loadMessages(supabase, sessionId, tools);
-  const plan = classifyRetry(history);
+  const now = new Date();
+  const plan = classifyRetry(history, now);
   if (!plan) throw new ChatError(HTTP_STATUS.CONFLICT, "Nothing to retry");
 
   const { messages, leaseMessage, replyId } = retryRun(history, plan);
-  const now = new Date();
   if (!(await claimRunLease(admin, sessionId, leaseMessage, now))) {
     throw new ChatError(HTTP_STATUS.CONFLICT, "Reply still running");
   }

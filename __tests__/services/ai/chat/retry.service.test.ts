@@ -1,3 +1,4 @@
+import { RETRY_RERUN_WINDOW_MS } from "@/constants/ai";
 import {
   classifyRetry,
   cutBackToLastToolResult,
@@ -6,10 +7,16 @@ import {
 import type { TChatMessage, TChatMessagePart } from "@/types/ai";
 import { describe, expect, it } from "vitest";
 
+const now = new Date("2026-12-03T10:00:00.000Z");
+
+/** `now` minus `ms`, as stored in `metadata.savedAt`. */
+const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+
 const user: TChatMessage = {
   id: "u-1",
   role: "user",
   parts: [{ type: "text", text: "delete lunch" }],
+  metadata: { savedAt: ago(60 * 1000) },
 };
 
 const assistantWith = (
@@ -49,15 +56,38 @@ const pending: TChatMessagePart = {
 
 describe("classifyRetry", () => {
   it("user message without reply reruns", () => {
-    expect(classifyRetry([user])).toEqual({ kind: "rerun", leaseMessage: user });
+    expect(classifyRetry([user], now)).toEqual({ kind: "rerun", leaseMessage: user });
 
     const run = retryRun([user], { kind: "rerun", leaseMessage: user });
     expect(run).toEqual({ messages: [user], leaseMessage: user });
   });
+});
 
+describe("classifyRetry rerun window", () => {
+  it("user message older than the rerun window is not retryable", () => {
+    // A deleted reply must not turn one paid message into endless free reruns.
+    const atEdge = { ...user, metadata: { savedAt: ago(RETRY_RERUN_WINDOW_MS) } };
+    expect(classifyRetry([atEdge], now)).toEqual({
+      kind: "rerun",
+      leaseMessage: atEdge,
+    });
+
+    const stale = { ...user, metadata: { savedAt: ago(RETRY_RERUN_WINDOW_MS + 1) } };
+    expect(classifyRetry([stale], now)).toBeNull();
+  });
+
+  it("user message without a readable savedAt is not retryable", () => {
+    expect(classifyRetry([{ ...user, metadata: undefined }], now)).toBeNull();
+    expect(
+      classifyRetry([{ ...user, metadata: { savedAt: "not a date" } }], now),
+    ).toBeNull();
+  });
+});
+
+describe("classifyRetry after a reply", () => {
   it("approved calls that never ran continue", () => {
     const reply = assistantWith([ran, approvedUnexecuted]);
-    expect(classifyRetry([user, reply])).toEqual({
+    expect(classifyRetry([user, reply], now)).toEqual({
       kind: "continue",
       leaseMessage: reply,
     });
@@ -69,22 +99,22 @@ describe("classifyRetry", () => {
     const reply = assistantWith([approvedUnexecuted, text("x")], {
       error: true,
     });
-    expect(classifyRetry([user, reply])).toEqual({
+    expect(classifyRetry([user, reply], now)).toEqual({
       kind: "continue",
       leaseMessage: reply,
     });
   });
 
   it("pending approvals are not retryable", () => {
-    expect(classifyRetry([user, assistantWith([pending])])).toBeNull();
+    expect(classifyRetry([user, assistantWith([pending])], now)).toBeNull();
     expect(
-      classifyRetry([user, assistantWith([pending], { error: true })]),
+      classifyRetry([user, assistantWith([pending], { error: true })], now),
     ).toBeNull();
   });
 
   it("finished reply is not retryable", () => {
-    expect(classifyRetry([user, assistantWith([text("Done.")])])).toBeNull();
-    expect(classifyRetry([])).toBeNull();
+    expect(classifyRetry([user, assistantWith([text("Done.")])], now)).toBeNull();
+    expect(classifyRetry([], now)).toBeNull();
   });
 });
 
@@ -93,7 +123,7 @@ describe("replacing a failed reply", () => {
     const reply = assistantWith([{ type: "step-start" }, text("Half an")], {
       error: true,
     });
-    const plan = classifyRetry([user, reply]);
+    const plan = classifyRetry([user, reply], now);
     expect(plan).toEqual({ kind: "replace", reply, base: undefined });
 
     // Started again from the user message, the new reply keeps the failed one's id.
@@ -110,7 +140,7 @@ describe("replacing a failed reply", () => {
       { error: true },
     );
     const base = assistantWith([{ type: "step-start" }, ran], { error: true });
-    const plan = classifyRetry([user, reply]);
+    const plan = classifyRetry([user, reply], now);
     expect(plan).toEqual({ kind: "replace", reply, base });
 
     // The run continues `base` (same id), so the write that ran is never redone.

@@ -128,3 +128,37 @@ describe("readReply", () => {
     ]);
   });
 });
+
+describe("readReply with a checkpoint", () => {
+  it("a failing checkpoint save still yields the final reply", async () => {
+    // The approved call has run; the checkpoint save fails, but reading must go
+    // on so the final save still records the output (else a retry reruns it).
+    const before = assistantWith([approved]);
+    const onSnapshot = saveOnceRun(before, () =>
+      Promise.reject(new Error("db down")),
+    );
+
+    const { reply, failed } = await readReply({
+      message: before,
+      onSnapshot,
+      stream: streamOf([
+        { type: "start", messageId: "msg-a" },
+        {
+          type: "tool-output-available",
+          toolCallId: "call-1",
+          output: { ok: true, data: [{ id: 7 }] },
+        },
+        { type: "text-start", id: "t-1" },
+        { type: "text-delta", id: "t-1", delta: "Deleted." },
+        { type: "text-end", id: "t-1" },
+        { type: "finish" },
+      ]),
+    });
+
+    expect(failed).toBe(false);
+    expect(reply?.parts).toEqual([
+      expect.objectContaining({ toolCallId: "call-1", state: "output-available" }),
+      expect.objectContaining({ type: "text", text: "Deleted." }),
+    ]);
+  });
+});
