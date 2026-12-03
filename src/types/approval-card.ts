@@ -1,40 +1,25 @@
+import type {
+  approvalCardSchema,
+  cardFieldMetaSchema,
+  cardItemSchema,
+  cardRowSchema,
+  localizedSchema,
+} from "@/schemas/approval-card.schema";
+import type { z } from "zod";
+
 export type TCardLang = "en" | "ms" | "zh";
 
 /** One text per card language. */
-export type TLocalized = Record<TCardLang, string>;
-
-export type TCardRef = "category" | "recurring" | "budget" | "expense";
+export type TLocalized = z.infer<typeof localizedSchema>;
 
 /** Card meta of one tool input field, kept in the private `cardField` registry. */
-export type TCardFieldMeta = {
-  label: TLocalized;
-  kind?: "text" | "money" | "date";
-  /** The field holds an id; the card shows the name it points to. */
-  ref?: TCardRef;
-  /** Shown instead of `null`, e.g. "Overall". */
-  nullLabel?: TLocalized;
-  /** Shown instead of a boolean, e.g. Resume / Pause. */
-  values?: { true: TLocalized; false: TLocalized };
-};
+export type TCardFieldMeta = z.infer<typeof cardFieldMetaSchema>;
 
-export type TCardRow =
-  | { kind: "text"; label: string; value: string }
-  | { kind: "money"; label: string; value: number }
-  | { kind: "date"; label: string; value: string };
+export type TCardRef = NonNullable<TCardFieldMeta["ref"]>;
+
+export type TCardRow = z.infer<typeof cardRowSchema>;
 
 /** One record in a multi-record add or delete. */
-export type TCardItem = {
-  name: string;
-  amount: number;
-  isExpense: boolean;
-  category: string | null;
-  date: string | null;
-};
+export type TCardItem = z.infer<typeof cardItemSchema>;
 
-export type TApprovalCard = {
-  toolCallId: string;
-  title: string;
-  destructive: boolean;
-  rows: TCardRow[];
-  items: TCardItem[];
-};
+export type TApprovalCard = z.infer<typeof approvalCardSchema>;
