@@ -11,7 +11,7 @@ import {
 import type { TContext } from "@/types/common";
 import type { TablesUpdate } from "@/types/database";
 import type { TToolDeps } from "@/types/tool-deps";
-import { toModelOutput } from "@/utils/tool-output";
+import { toModelOutput, withEnvelope } from "@/utils/tool-output";
 import { tool } from "ai";
 
 const RECURRING_COLUMNS =
@@ -25,15 +25,16 @@ const listRecurring = ({ supabase }: TToolDeps) =>
     inputSchema: listRecurringSchema,
     outputSchema: listRecurringOutputSchema,
     toModelOutput,
-    execute: async () => {
-      const { data, error } = await supabase
-        .from("recurring_expense")
-        .select(RECURRING_COLUMNS)
-        .order("day_of_month");
+    execute: () =>
+      withEnvelope(async () => {
+        const { data, error } = await supabase
+          .from("recurring_expense")
+          .select(RECURRING_COLUMNS)
+          .order("day_of_month");
 
-      if (error) return { ok: false, error: error.message };
-      return { ok: true, data };
-    },
+        if (error) return { ok: false, error: error.message };
+        return { ok: true, data };
+      }),
   });
 
 const addRecurring = ({ supabase, userId }: TToolDeps) =>
@@ -45,18 +46,19 @@ const addRecurring = ({ supabase, userId }: TToolDeps) =>
     outputSchema: recurringRecordOutputSchema,
     toModelOutput,
     needsApproval: true,
-    execute: async (input) => {
-      if (!userId) return { ok: false, error: "Not authenticated" };
+    execute: (input) =>
+      withEnvelope(async () => {
+        if (!userId) return { ok: false, error: "Not authenticated" };
 
-      const { data, error } = await supabase
-        .from("recurring_expense")
-        .insert({ ...input, user_id: userId })
-        .select(RECURRING_COLUMNS)
-        .single();
+        const { data, error } = await supabase
+          .from("recurring_expense")
+          .insert({ ...input, user_id: userId })
+          .select(RECURRING_COLUMNS)
+          .single();
 
-      if (error) return { ok: false, error: error.message };
-      return { ok: true, data };
-    },
+        if (error) return { ok: false, error: error.message };
+        return { ok: true, data };
+      }),
   });
 
 const updateRecurring = ({ supabase }: TToolDeps) =>
@@ -68,31 +70,36 @@ const updateRecurring = ({ supabase }: TToolDeps) =>
     outputSchema: recurringRecordOutputSchema,
     toModelOutput,
     needsApproval: true,
-    execute: async ({ id, ...fields }) => {
-      const patch: TablesUpdate<"recurring_expense"> = {};
-      if (fields.name !== undefined) patch.name = fields.name;
-      if (fields.amount !== undefined) patch.amount = fields.amount;
-      if (fields.category !== undefined) patch.category = fields.category;
-      if (fields.is_expense !== undefined) patch.is_expense = fields.is_expense;
-      if (fields.day_of_month !== undefined)
-        patch.day_of_month = fields.day_of_month;
+    execute: ({ id, ...fields }) =>
+      withEnvelope(async () => {
+        const patch: TablesUpdate<"recurring_expense"> = {};
+        if (fields.name !== undefined) patch.name = fields.name;
+        if (fields.amount !== undefined) patch.amount = fields.amount;
+        if (fields.category !== undefined) patch.category = fields.category;
+        if (fields.is_expense !== undefined)
+          patch.is_expense = fields.is_expense;
+        if (fields.day_of_month !== undefined)
+          patch.day_of_month = fields.day_of_month;
 
-      if (Object.keys(patch).length === 0) {
-        return { ok: false, error: "No fields to update" };
-      }
+        if (Object.keys(patch).length === 0) {
+          return { ok: false, error: "No fields to update" };
+        }
 
-      const { data, error } = await supabase
-        .from("recurring_expense")
-        .update(patch)
-        .eq("id", id)
-        .select(RECURRING_COLUMNS)
-        .maybeSingle();
+        const { data, error } = await supabase
+          .from("recurring_expense")
+          .update(patch)
+          .eq("id", id)
+          .select(RECURRING_COLUMNS)
+          .maybeSingle();
 
-      if (error) return { ok: false, error: error.message };
-      if (!data)
-        return { ok: false, error: `No recurring record found with id ${id}` };
-      return { ok: true, data };
-    },
+        if (error) return { ok: false, error: error.message };
+        if (!data)
+          return {
+            ok: false,
+            error: `No recurring record found with id ${id}`,
+          };
+        return { ok: true, data };
+      }),
   });
 
 const setRecurringActive = ({ supabase }: TToolDeps) =>
@@ -104,19 +111,23 @@ const setRecurringActive = ({ supabase }: TToolDeps) =>
     outputSchema: recurringRecordOutputSchema,
     toModelOutput,
     needsApproval: true,
-    execute: async ({ id, is_active }) => {
-      const { data, error } = await supabase
-        .from("recurring_expense")
-        .update({ is_active })
-        .eq("id", id)
-        .select(RECURRING_COLUMNS)
-        .maybeSingle();
+    execute: ({ id, is_active }) =>
+      withEnvelope(async () => {
+        const { data, error } = await supabase
+          .from("recurring_expense")
+          .update({ is_active })
+          .eq("id", id)
+          .select(RECURRING_COLUMNS)
+          .maybeSingle();
 
-      if (error) return { ok: false, error: error.message };
-      if (!data)
-        return { ok: false, error: `No recurring record found with id ${id}` };
-      return { ok: true, data };
-    },
+        if (error) return { ok: false, error: error.message };
+        if (!data)
+          return {
+            ok: false,
+            error: `No recurring record found with id ${id}`,
+          };
+        return { ok: true, data };
+      }),
   });
 
 const deleteRecurring = ({ supabase }: TToolDeps) =>
@@ -128,18 +139,22 @@ const deleteRecurring = ({ supabase }: TToolDeps) =>
     outputSchema: deleteRecurringOutputSchema,
     toModelOutput,
     needsApproval: true,
-    execute: async ({ id }) => {
-      const { data, error } = await supabase
-        .from("recurring_expense")
-        .delete()
-        .eq("id", id)
-        .select("id");
+    execute: ({ id }) =>
+      withEnvelope(async () => {
+        const { data, error } = await supabase
+          .from("recurring_expense")
+          .delete()
+          .eq("id", id)
+          .select("id");
 
-      if (error) return { ok: false, error: error.message };
-      if (data.length === 0)
-        return { ok: false, error: `No recurring record found with id ${id}` };
-      return { ok: true, data };
-    },
+        if (error) return { ok: false, error: error.message };
+        if (data.length === 0)
+          return {
+            ok: false,
+            error: `No recurring record found with id ${id}`,
+          };
+        return { ok: true, data };
+      }),
   });
 
 /**

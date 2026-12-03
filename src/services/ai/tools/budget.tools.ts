@@ -11,7 +11,7 @@ import type { TContext } from "@/types/common";
 import type { TToolDeps } from "@/types/tool-deps";
 import { budgetProgress } from "@/utils/budget";
 import { malaysiaMonthRange } from "@/utils/date";
-import { toMessage, toModelOutput } from "@/utils/tool-output";
+import { toModelOutput, withEnvelope } from "@/utils/tool-output";
 import { tool } from "ai";
 
 const listBudgets = (c: TContext, { supabase }: TToolDeps) =>
@@ -22,8 +22,8 @@ const listBudgets = (c: TContext, { supabase }: TToolDeps) =>
     inputSchema: listBudgetsSchema,
     outputSchema: listBudgetsOutputSchema,
     toModelOutput,
-    execute: async () => {
-      try {
+    execute: () =>
+      withEnvelope(async () => {
         const { month, from, to } = malaysiaMonthRange(new Date());
         const [budgets, spending, categories] = await Promise.all([
           supabase.from("budget").select("id, category, amount").order("id"),
@@ -53,10 +53,7 @@ const listBudgets = (c: TContext, { supabase }: TToolDeps) =>
         }));
 
         return { ok: true, data: { month, budgets: progress } };
-      } catch (error) {
-        return { ok: false, error: toMessage(error) };
-      }
-    },
+      }),
   });
 
 const setBudget = ({ supabase, userId }: TToolDeps) =>
@@ -68,30 +65,31 @@ const setBudget = ({ supabase, userId }: TToolDeps) =>
     outputSchema: setBudgetOutputSchema,
     toModelOutput,
     needsApproval: true,
-    execute: async ({ category, amount }) => {
-      if (!userId) return { ok: false, error: "Not authenticated" };
+    execute: ({ category, amount }) =>
+      withEnvelope(async () => {
+        if (!userId) return { ok: false, error: "Not authenticated" };
 
-      const base = supabase.from("budget").update({ amount });
-      const { data: updated, error: updateError } = await (
-        category === null
-          ? base.is("category", null)
-          : base.eq("category", category)
-      )
-        .select("id, category, amount")
-        .maybeSingle();
+        const base = supabase.from("budget").update({ amount });
+        const { data: updated, error: updateError } = await (
+          category === null
+            ? base.is("category", null)
+            : base.eq("category", category)
+        )
+          .select("id, category, amount")
+          .maybeSingle();
 
-      if (updateError) return { ok: false, error: updateError.message };
-      if (updated) return { ok: true, data: updated };
+        if (updateError) return { ok: false, error: updateError.message };
+        if (updated) return { ok: true, data: updated };
 
-      const { data, error } = await supabase
-        .from("budget")
-        .insert({ category, amount, user_id: userId })
-        .select("id, category, amount")
-        .single();
+        const { data, error } = await supabase
+          .from("budget")
+          .insert({ category, amount, user_id: userId })
+          .select("id, category, amount")
+          .single();
 
-      if (error) return { ok: false, error: error.message };
-      return { ok: true, data };
-    },
+        if (error) return { ok: false, error: error.message };
+        return { ok: true, data };
+      }),
   });
 
 const deleteBudget = ({ supabase }: TToolDeps) =>
@@ -103,18 +101,19 @@ const deleteBudget = ({ supabase }: TToolDeps) =>
     outputSchema: deleteBudgetOutputSchema,
     toModelOutput,
     needsApproval: true,
-    execute: async ({ id }) => {
-      const { data, error } = await supabase
-        .from("budget")
-        .delete()
-        .eq("id", id)
-        .select("id");
+    execute: ({ id }) =>
+      withEnvelope(async () => {
+        const { data, error } = await supabase
+          .from("budget")
+          .delete()
+          .eq("id", id)
+          .select("id");
 
-      if (error) return { ok: false, error: error.message };
-      if (data.length === 0)
-        return { ok: false, error: `No budget found with id ${id}` };
-      return { ok: true, data };
-    },
+        if (error) return { ok: false, error: error.message };
+        if (data.length === 0)
+          return { ok: false, error: `No budget found with id ${id}` };
+        return { ok: true, data };
+      }),
   });
 
 /**

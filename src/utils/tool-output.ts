@@ -14,3 +14,17 @@ export const toModelOutput = ({ output }: { output: unknown }) => ({
   type: "json" as const,
   value: sortKeys(toJson(output)),
 });
+
+/**
+ * Runs a tool body and turns a thrown error (network, client) into the
+ * `{ ok: false, error }` envelope, so no `execute` path ends in a bare throw.
+ */
+export const withEnvelope = async <R>(
+  run: () => Promise<R>,
+): Promise<R | { ok: false; error: string }> => {
+  try {
+    return await run();
+  } catch (error) {
+    return { ok: false, error: toMessage(error) };
+  }
+};
