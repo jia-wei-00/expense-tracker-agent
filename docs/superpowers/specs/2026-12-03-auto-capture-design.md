@@ -1,6 +1,6 @@
 # Auto-capture payments from notifications — design
 
-Status: approved (decisions of 2026-12-03)
+Status: implemented 2026-12-03
 Repo: `expense-tracker-kotlin` only (branch `feat/local-first-sync`; depends
 on the local-first Room ledger). Reuses the flow and UI ideas of the
 personal-build design `2026-11-22-money-notifications-design.md` in

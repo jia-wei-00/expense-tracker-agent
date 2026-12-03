@@ -1,7 +1,6 @@
 # Local-first data with cloud sync for paid users — design
 
-Status: approved (2026-12-02), revised 2026-12-03 (no Realtime, delete
-detection, WorkManager, offline UI, sync indicator, policy wrap, no undo)
+Status: implemented 2026-12-03
 Repos: `expense-tracker-kotlin` (most of the work, base branch `master`) and
 `expense-tracker-hono` (one migration + docs, base `origin/main`, without the
 Telegram PR).

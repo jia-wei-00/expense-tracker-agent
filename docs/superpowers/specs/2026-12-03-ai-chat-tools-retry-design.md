@@ -1,6 +1,6 @@
 # AI chat: file limits, recurring and budget tools, free retry — design
 
-Status: approved (decisions of 2026-12-03)
+Status: implemented 2026-12-03
 Repos: `expense-tracker-hono` (branch `feat/local-first-sync`) and
 `expense-tracker-kotlin` (branch `feat/local-first-sync`).
 
