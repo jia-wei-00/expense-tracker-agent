@@ -1,4 +1,3 @@
-import { CLIENT_FEATURES_HEADER } from "@/constants/ai";
 import { HTTP_STATUS } from "@/constants/error";
 import { errorResponse, successResponse } from "@/libs/response";
 import { chatAgent } from "@/services/ai/agents/chat.agent";
@@ -13,7 +12,6 @@ import { prepareTurn } from "@/services/ai/chat/turn.service";
 import { assertChatInputAllowed } from "@/services/feature-flags/feature-flags.service";
 import { scanReceipt } from "@/services/ai/scan/scan.service";
 import { consumeAiUsage } from "@/services/subscription/usage.service";
-import { parseClientFeatures } from "@/utils/client-features";
 import type {
   TAiChat,
   TAiChatTurn,
@@ -34,12 +32,6 @@ async function assertInputAllowed(c: TValidContext<TAiChat>, body: TAiChat) {
   assertFileUrlsAllowed(body, c.env.SUPABASE_URL);
   await assertChatInputAllowed(c, body);
 }
-
-/** The agent, offering only the tools this client can render. */
-const chatAgentFor = (c: TValidContext<TAiChat>) =>
-  chatAgent(c, {
-    features: parseClientFeatures(c.req.header(CLIENT_FEATURES_HEADER)),
-  });
 
 /**
  * The message whose run lease this turn took: the new user message, or the
@@ -85,7 +77,7 @@ export async function aiChat(c: TValidContext<TAiChat>) {
     if (!userClaims)
       throw new ChatError(HTTP_STATUS.UNAUTHORIZED, "Not authenticated");
     await assertInputAllowed(c, body);
-    const agent = chatAgentFor(c);
+    const agent = chatAgent(c);
     // A retry is never metered; a new message is (inside `prepareTurn`).
     const run =
       "retry" in body

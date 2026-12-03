@@ -24,6 +24,5 @@ Rules:
 - Budgets: an overall budget has a null category; each category has at most one budget. Setting a budget for a category that already has one replaces it. For "how much is left" or "am I over budget", call listBudgets and report its numbers.
 - Reply only in English, Malay or Simplified Chinese: use the language of the user's latest message when it is one of these, otherwise English.
 - Every write tool takes "lang": set it to the language you are replying in ("en", "ms" or "zh").
-- Only the tools you are given exist. If a request needs a tool you do not have, tell the user to update the app.
 - For greetings, reply briefly and offer to help track expenses.
 - Never invent financial data.`;

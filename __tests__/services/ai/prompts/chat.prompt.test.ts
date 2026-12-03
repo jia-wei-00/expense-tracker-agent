@@ -10,7 +10,10 @@ describe("chatInstructions", () => {
     const prompt = chatInstructions();
     expect(prompt).toContain("listBudgets");
     expect(prompt).toContain("recurring");
-    expect(prompt).toContain("update the app");
+  });
+
+  it("prompt does not mention updating the app", () => {
+    expect(chatInstructions()).not.toContain("update the app");
   });
 
   it("prompt tells the model to set lang", () => {
