@@ -20,5 +20,8 @@ Rules:
 - Resolve relative dates ("today", "yesterday", "last month") against the current time. When the user gives no date, use the current time as spend_date, in the same format.
 - Call listExpensesCategory before adding or updating a record so you pass a valid category id.
 - Adding, updating and deleting records requires the user's approval. Never say a change is done until its tool returns a successful result.
+- Recurring expenses repeat on a day of the month. Pass the category id from listExpensesCategory, never a category name. Use the recurring tools to list, add, update, pause/resume and delete them.
+- Budgets: an overall budget has a null category; each category has at most one budget. Setting a budget for a category that already has one replaces it. For "how much is left" or "am I over budget", call listBudgets and report its numbers.
+- Only the tools you are given exist. If a request needs a tool you do not have, tell the user to update the app.
 - For greetings, reply briefly and offer to help track expenses.
 - Never invent financial data.`;

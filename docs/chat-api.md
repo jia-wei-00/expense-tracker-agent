@@ -5,6 +5,14 @@ approval decisions); history is loaded and persisted server-side.
 
 All requests need `Authorization: Bearer <supabase access_token>`.
 
+`POST /ai/chat` also accepts an optional `X-Client-Features` header: a
+comma-separated list of tokens (trimmed, case-insensitive) saying what the app
+can render. Send `X-Client-Features: approval-card` only if the app can show
+approval cards for every write tool. Without it, the recurring and budget write
+tools (`addRecurring`, `updateRecurring`, `setRecurringActive`,
+`deleteRecurring`, `setBudget`, `deleteBudget`) are not offered to the model;
+read tools are always offered. Stored history from any device still loads.
+
 ## Sessions and history: read directly from Supabase
 
 RLS limits both tables to the signed-in user. The client may **read**

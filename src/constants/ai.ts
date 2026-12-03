@@ -34,3 +34,19 @@ export const MAX_CHAT_BODY_BYTES = 8 * 1024 * 1024;
 
 /** Path prefix of public Supabase Storage objects; the only remote file URLs accepted. */
 export const STORAGE_PUBLIC_PATH = "/storage/v1/object/public/";
+
+/** Request header the app uses to declare what it can render. */
+export const CLIENT_FEATURES_HEADER = "X-Client-Features";
+
+/** The client shows approval cards for the newer write tools. */
+export const APPROVAL_CARD_FEATURE = "approval-card";
+
+/** Write tools offered only to clients with `APPROVAL_CARD_FEATURE`. */
+export const GATED_WRITE_TOOLS = [
+  "addRecurring",
+  "updateRecurring",
+  "setRecurringActive",
+  "deleteRecurring",
+  "setBudget",
+  "deleteBudget",
+] as const;
