@@ -42,6 +42,14 @@ describe("APPROVAL_CARD_SPECS", () => {
     );
 
     for (const [name, spec] of Object.entries(APPROVAL_CARD_SPECS)) {
+      const tool: unknown = new Map(Object.entries(tools)).get(name);
+      expect(
+        tool &&
+          typeof tool === "object" &&
+          "inputSchema" in tool &&
+          tool.inputSchema === spec.schema,
+        `${name} schema is the tool inputSchema`,
+      ).toBe(true);
       if ("build" in spec) continue;
       for (const [key, field] of Object.entries(spec.schema.shape)) {
         if (key === "lang") continue;

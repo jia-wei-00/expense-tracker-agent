@@ -87,6 +87,12 @@ export function withApprovalCards(
         } else if (chunk.type === "tool-approval-request") {
           const call = calls.get(chunk.toolCallId);
           if (call) pending.push(call);
+          else {
+            console.error(
+              "approval request without tool input, no card",
+              chunk.toolCallId,
+            );
+          }
         } else if (chunk.type === "finish-step") {
           await sendCards(controller);
         }

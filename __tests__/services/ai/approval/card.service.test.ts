@@ -173,6 +173,60 @@ describe("buildApprovalCards: lookups", () => {
   });
 });
 
+describe("buildApprovalCards: partial lookups", () => {
+  it("a missing category id shows #id and still shares one query", async () => {
+    const { cards, queries } = await buildCards([
+      pendingCall("setBudget", { category: 3, amount: 500 }, "call_1"),
+      pendingCall("setBudget", { category: 99, amount: 5 }, "call_2"),
+    ]);
+    expect(cards.map((card) => card.rows[0]?.value)).toEqual([
+      "Makanan",
+      "#99",
+    ]);
+    expect(queries.filter((q) => q.table === "expense_category")).toHaveLength(
+      1,
+    );
+  });
+});
+
+describe("buildApprovalCards: updateExpense", () => {
+  it("shows the record, amount and wall-clock date", async () => {
+    const { cards } = await buildCards([
+      pendingCall("updateExpense", {
+        id: 1,
+        spend_date: "2026-12-04T12:30:00",
+        amount: 20,
+        lang: "en",
+      }),
+    ]);
+    expect(cards[0]?.title).toBe("Update record");
+    expect(cards[0]?.rows).toContainEqual({
+      kind: "text",
+      label: "Record",
+      value: "coffee",
+    });
+    expect(cards[0]?.rows).toContainEqual(
+      expect.objectContaining({ kind: "money", value: 20 }),
+    );
+    expect(cards[0]?.rows).toContainEqual({
+      kind: "date",
+      label: "Date",
+      value: "2026-12-04T12:30:00",
+    });
+  });
+
+  it("an unknown expense id shows #id", async () => {
+    const { cards } = await buildCards([
+      pendingCall("updateExpense", { id: 42, amount: 20 }),
+    ]);
+    expect(cards[0]?.rows[0]).toEqual({
+      kind: "text",
+      label: "Record",
+      value: "#42",
+    });
+  });
+});
+
 describe("buildApprovalCards: failures", () => {
   it("skips a call with no spec or a bad input", async () => {
     const { cards } = await buildCards([

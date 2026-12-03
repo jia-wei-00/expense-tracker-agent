@@ -132,8 +132,12 @@ assistant message:
     toolCallId: string,
     title: string,        // e.g. "Add records"; already in the user's language
     destructive: boolean, // true for delete tools
-    rows: { kind: "text" | "money" | "date"; label: string; value: string | number }[],
-    items: { name: string; amount: number; isExpense: boolean; category: string; date: string }[],
+    rows: (
+      | { kind: "text"; label: string; value: string }
+      | { kind: "money"; label: string; value: number }
+      | { kind: "date"; label: string; value: string }
+    )[],
+    items: { name: string; amount: number; isExpense: boolean; category: string | null; date: string | null }[],
   },
 }
 ```
