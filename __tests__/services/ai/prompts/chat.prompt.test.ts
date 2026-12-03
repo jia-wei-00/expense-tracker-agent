@@ -12,4 +12,14 @@ describe("chatInstructions", () => {
     expect(prompt).toContain("recurring");
     expect(prompt).toContain("update the app");
   });
+
+  it("prompt tells the model to set lang", () => {
+    expect(chatInstructions()).toContain("lang");
+  });
+
+  it("prompt limits replies to three languages", () => {
+    expect(chatInstructions()).toContain(
+      "English, Malay or Simplified Chinese",
+    );
+  });
 });

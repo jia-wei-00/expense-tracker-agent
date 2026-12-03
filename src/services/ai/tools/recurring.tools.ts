@@ -46,13 +46,21 @@ const addRecurring = ({ supabase, userId }: TToolDeps) =>
     outputSchema: recurringRecordOutputSchema,
     toModelOutput,
     needsApproval: true,
-    execute: (input) =>
+    // `lang` only picks the approval card language; it is not a column.
+    execute: ({ name, amount, category, is_expense, day_of_month }) =>
       withEnvelope(async () => {
         if (!userId) return { ok: false, error: "Not authenticated" };
 
         const { data, error } = await supabase
           .from("recurring_expense")
-          .insert({ ...input, user_id: userId })
+          .insert({
+            name,
+            amount,
+            category,
+            is_expense,
+            day_of_month,
+            user_id: userId,
+          })
           .select(RECURRING_COLUMNS)
           .single();
 
