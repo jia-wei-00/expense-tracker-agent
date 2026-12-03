@@ -103,7 +103,7 @@ flowchart TD
     H --> G
     G -- "write tool" --> I["Stop with state<br/>approval-requested"]
     G -- "final text" --> J["Done"]
-    I --> K["onEnd: upsert assistant message<br/>(waitUntil)"]
+    I --> K["tee + waitUntil: upsert assistant message"]
     J --> K
 ```
 
@@ -231,7 +231,7 @@ sequenceDiagram
 
 - **The backend owns chat history.** The client sends only the new message or approval decisions. History is replayed from `chat_message` (last 40 rows), so a client cannot forge past turns or tool arguments.
 - **One `UIMessage` per row.** Rows are keyed by `ui_id` (unique per session). An approval continuation updates the same assistant row in place via upsert.
-- **Replies survive disconnects.** `consumeSseStream` drains a copy of the stream and `onEnd` saves the reply through `waitUntil`, so a client that goes away mid-stream does not lose the reply.
+- **Replies survive disconnects.** `startChatRun` tees the stream and reads one copy inside `waitUntil` to save the reply, so a client that goes away mid-stream does not lose it. A failed run is saved with `metadata.error`; approved writes are stored as soon as they run, so they are never executed twice.
 - **Stored history is validated on load** against the current tool `inputSchema` and `outputSchema`. Changing a tool's shape is a data migration, so add a script in `migrations/` that rewrites the stored `tool-<name>` parts.
 - **Tools never take `user_id` from the model.** They close over the user-scoped client and inject the authenticated id.
 - **Uniform tool output.** Every tool returns `{ ok, data | error }`. Error handlers must return that envelope too, because a bare string fails output validation and crashes the run.

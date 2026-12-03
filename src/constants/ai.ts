@@ -1,6 +1,13 @@
 /** How long a pending approval stays resumable. */
 export const PENDING_TTL_MS = 10 * 60 * 1000;
 
+/**
+ * How long a started run blocks another run on the same message
+ * (`metadata.runStartedAt`). Longer than a run can last, so a lease that is
+ * still held means the first run may still be writing.
+ */
+export const RUN_LEASE_MS = 3 * 60 * 1000;
+
 /** Most recent stored messages replayed to the model per turn. */
 export const CHAT_HISTORY_LIMIT = 40;
 

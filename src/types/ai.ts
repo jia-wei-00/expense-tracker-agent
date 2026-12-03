@@ -28,3 +28,16 @@ export type TChatMessage = InferAgentUIMessage<
 export type TChatMessagePart = TChatMessage["parts"][number];
 export type TToolPart = Extract<TChatMessagePart, { toolCallId: string }>;
 export type TPendingToolPart = Extract<TToolPart, { state: "approval-requested" }>;
+
+/** Called with every snapshot of a reply as it streams in. */
+export type TReplySnapshotHandler = (snapshot: TChatMessage) => Promise<void>;
+
+/** The last snapshot of a reply, and whether its stream reported an error. */
+export type TReadReplyResult = {
+  reply: TChatMessage | undefined;
+  failed: boolean;
+};
+export type TApprovalRespondedToolPart = Extract<TToolPart, { state: "approval-responded" }>;
+
+/** The chat agent, as built for one request. */
+export type TChatAgent = ReturnType<typeof chatAgent>;

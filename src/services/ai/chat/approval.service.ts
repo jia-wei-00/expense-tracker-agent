@@ -5,8 +5,10 @@ import {
 } from "@/constants/ai";
 import { HTTP_STATUS } from "@/constants/error";
 import { ChatError } from "@/services/ai/chat/chat.error";
+import { withRunLease } from "@/services/ai/chat/lease.service";
 import type {
   TApproval,
+  TApprovalRespondedToolPart,
   TChatMessage,
   TChatMessagePart,
   TPendingToolPart,
@@ -20,28 +22,56 @@ function isPending(part: TChatMessagePart): part is TPendingToolPart {
   return isToolUIPart(part) && part.state === "approval-requested";
 }
 
-function pendingApprovals(message: TChatMessage | undefined) {
+function isApprovedUnexecuted(
+  part: TChatMessagePart,
+): part is TApprovalRespondedToolPart {
+  return (
+    isToolUIPart(part) &&
+    part.state === "approval-responded" &&
+    part.approval.approved
+  );
+}
+
+/** The tool calls of `message` still waiting for a decision; none unless it is an assistant message. */
+export function pendingApprovals(message: TChatMessage | undefined) {
   return message?.role === "assistant" ? message.parts.filter(isPending) : [];
 }
 
 /**
- * Rewrites the pending tool parts of the stored message, but only if they are
- * still pending: the conditional update makes each approval single-use even
- * under concurrent requests. Returns `null` when another request got there first.
+ * The calls of `message` approved but without an output yet: their run is
+ * still going, or failed before running them. None unless it is an assistant message.
  */
-async function resolvePending(
-  admin: TSupabaseAdminClient,
-  sessionId: string,
+export function unexecutedApprovals(message: TChatMessage | undefined) {
+  return message?.role === "assistant"
+    ? message.parts.filter(isApprovedUnexecuted)
+    : [];
+}
+
+/** `message` with each pending tool part replaced by `resolve(part)`. */
+function resolvedMessage(
   message: TChatMessage,
   resolve: (part: TPendingToolPart) => TToolPart,
-): Promise<TChatMessage | null> {
-  const pending = pendingApprovals(message);
-  const updated: TChatMessage = {
+): TChatMessage {
+  return {
     ...message,
     parts: message.parts.map((part) =>
       isPending(part) ? resolve(part) : part,
     ),
   };
+}
+
+/**
+ * Stores `updated` over `message`, but only if its tool calls are still
+ * pending: the conditional update makes each approval single-use even under
+ * concurrent requests. Returns `null` when another request got there first.
+ */
+async function resolvePending(
+  admin: TSupabaseAdminClient,
+  sessionId: string,
+  message: TChatMessage,
+  updated: TChatMessage,
+): Promise<TChatMessage | null> {
+  const pending = pendingApprovals(message);
 
   const { data, error } = await admin
     .from("chat_message")
@@ -85,6 +115,31 @@ function assertDecisions(
 }
 
 /**
+ * A pending call after the user's decision. A rejection is stored as
+ * `output-denied` right away: the SDK then renders it the same way during this
+ * run as on every replay from `chat_message` (an `approval-responded` denial
+ * renders differently once reloaded, which invalidates Anthropic's thinking
+ * blocks that follow it).
+ */
+function decidedPart(part: TPendingToolPart, approved: boolean): TToolPart {
+  return approved
+    ? {
+        ...part,
+        state: "approval-responded",
+        approval: { ...part.approval, approved: true },
+      }
+    : {
+        ...part,
+        state: "output-denied",
+        approval: {
+          ...part.approval,
+          approved: false,
+          reason: REJECTED_REASON,
+        },
+      };
+}
+
+/**
  * Applies the user's approve/reject decisions to the pending tool calls of the
  * last assistant message. Tool inputs come from the stored message; the client
  * only supplies call ids and booleans. Every pending call must be answered.
@@ -112,26 +167,16 @@ export async function applyApprovals(
   }
 
   // Every pending call has a decision (checked above); a miss would deny.
-  // A rejection is stored as `output-denied` right away: the SDK then renders
-  // it the same way during this run as on every replay from `chat_message`
-  // (an `approval-responded` denial renders differently once reloaded, which
-  // invalidates Anthropic's thinking blocks that follow it).
-  const updated = await resolvePending(admin, sessionId, last, (part) =>
-    decisions.get(part.toolCallId) === true
-      ? {
-          ...part,
-          state: "approval-responded",
-          approval: { ...part.approval, approved: true },
-        }
-      : {
-          ...part,
-          state: "output-denied",
-          approval: {
-            ...part.approval,
-            approved: false,
-            reason: REJECTED_REASON,
-          },
-        },
+  const decided = resolvedMessage(last, (part) =>
+    decidedPart(part, decisions.get(part.toolCallId) === true),
+  );
+  // The same write takes the run lease, so the continuation that runs the
+  // approved calls is the only run on this message until it ends.
+  const updated = await resolvePending(
+    admin,
+    sessionId,
+    last,
+    withRunLease(decided, new Date()),
   );
 
   if (!updated) {
@@ -152,7 +197,7 @@ export async function supersedeApprovals(
   const last = messages.at(-1);
   if (!last || pendingApprovals(last).length === 0) return messages;
 
-  const updated = await resolvePending(admin, sessionId, last, (part) => ({
+  const superseded = resolvedMessage(last, (part) => ({
     ...part,
     state: "output-denied",
     approval: {
@@ -161,6 +206,7 @@ export async function supersedeApprovals(
       reason: SUPERSEDED_REASON,
     },
   }));
+  const updated = await resolvePending(admin, sessionId, last, superseded);
 
   if (!updated) {
     // A concurrent approval claimed these calls; its run is still writing.

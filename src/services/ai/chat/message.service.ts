@@ -2,6 +2,7 @@ import { CHAT_HISTORY_LIMIT, MESSAGE_TYPE_BY_ROLE } from "@/constants/ai";
 import { HTTP_STATUS, PG_ERROR_CODE } from "@/constants/error";
 import { chatMetadataSchema } from "@/schemas/ai";
 import { ChatError } from "@/services/ai/chat/chat.error";
+import { withRunLease } from "@/services/ai/chat/lease.service";
 import type { TChatMessage, TChatTools } from "@/types/ai";
 import type { TSupabaseAdminClient, TSupabaseClient } from "@/types/common";
 import { toJson } from "@/utils/json";
@@ -53,14 +54,15 @@ function toRow(sessionId: string, message: TChatMessage) {
 
 /**
  * Inserts a new user message and returns it as stored, so this turn sees the
- * same `savedAt` that later turns load. A reused message id is a 409.
+ * same `savedAt` that later turns load. The message holds the run lease of
+ * the turn that answers it. A reused message id is a 409.
  */
 export async function appendMessage(
   admin: TSupabaseAdminClient,
   sessionId: string,
   message: TChatMessage,
 ): Promise<TChatMessage> {
-  const saved = stamped(message);
+  const saved = stamped(withRunLease(message, new Date()));
   const { error } = await admin
     .from("chat_message")
     .insert(toRow(sessionId, saved));

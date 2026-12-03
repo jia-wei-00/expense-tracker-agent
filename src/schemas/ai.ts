@@ -65,6 +65,10 @@ export const chatSchema = z.union([
 export const chatMetadataSchema = z.object({
   /** Set by the backend on every write; used for approval expiry. */
   savedAt: z.iso.datetime().optional(),
+  /** Set on a reply whose run failed; the client offers a retry. */
+  error: z.boolean().optional(),
+  /** When the run on this message started; the run lease (`RUN_LEASE_MS`). */
+  runStartedAt: z.iso.datetime().optional(),
   /** Token usage of the assistant turn, attached on `finish`. */
   usage: z
     .object({
@@ -73,6 +77,15 @@ export const chatMetadataSchema = z.object({
       totalTokens: z.number().optional(),
     })
     .optional(),
+});
+
+/**
+ * Just enough of a stored `chat_message.data` to edit its run lease; every
+ * other field is kept as stored (a full message needs the agent's tools to
+ * validate).
+ */
+export const leaseHolderSchema = z.looseObject({
+  metadata: z.looseObject({ runStartedAt: z.string().optional() }).optional(),
 });
 
 /** `POST /ai/scan`: a receipt image to extract expenses from. */

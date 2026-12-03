@@ -4,42 +4,19 @@ import { errorResponse, successResponse } from "@/libs/response";
 import { chatAgent } from "@/services/ai/agents/chat.agent";
 import { ChatError } from "@/services/ai/chat/chat.error";
 import { assertFileUrlsAllowed } from "@/services/ai/chat/file-policy.service";
-import { saveMessage } from "@/services/ai/chat/message.service";
-import { toModelHistory } from "@/services/ai/chat/model-input.service";
+import { startChatRun } from "@/services/ai/chat/run.service";
 import { prepareTurn } from "@/services/ai/chat/turn.service";
 import { assertChatInputAllowed } from "@/services/feature-flags/feature-flags.service";
 import { scanReceipt } from "@/services/ai/scan/scan.service";
 import { consumeAiUsage } from "@/services/subscription/usage.service";
 import { parseClientFeatures } from "@/utils/client-features";
-import type { TAiChat, TAiScan, TChatMessageMetadata } from "@/types/ai";
+import type { TAiChat, TAiScan, TChatMessage } from "@/types/ai";
 import type { TValidContext } from "@/types/common";
 import {
-  consumeStream,
-  createAgentUIStreamResponse,
-  createIdGenerator,
+  createUIMessageStreamResponse,
   NoObjectGeneratedError,
   NoOutputGeneratedError,
 } from "ai";
-import type { TextStreamPart, ToolSet } from "ai";
-
-const generateMessageId = createIdGenerator({ prefix: "msg", size: 16 });
-
-/** Attaches token usage to the assistant message once the stream finishes. */
-function usageMetadata({
-  part,
-}: {
-  part: TextStreamPart<ToolSet>;
-}): TChatMessageMetadata | undefined {
-  return part.type === "finish"
-    ? {
-        usage: {
-          inputTokens: part.totalUsage.inputTokens,
-          outputTokens: part.totalUsage.outputTokens,
-          totalTokens: part.totalUsage.totalTokens,
-        },
-      }
-    : undefined;
-}
 
 /** File host policy first, then the feature flags. */
 async function assertInputAllowed(c: TValidContext<TAiChat>, body: TAiChat) {
@@ -54,10 +31,21 @@ const chatAgentFor = (c: TValidContext<TAiChat>) =>
   });
 
 /**
+ * The message whose run lease this turn took: the new user message, or the
+ * assistant message whose approvals it continues (`prepareTurn` always ends
+ * the list with it).
+ */
+function leaseHolder(messages: TChatMessage[]): TChatMessage {
+  const last = messages.at(-1);
+  if (!last) throw new Error("aiChat: a turn has at least one message");
+  return last;
+}
+
+/**
  * `POST /ai/chat`. The backend owns the conversation: the client sends only
  * the new user message (or approval decisions) and the history is loaded from
- * `chat_message`. The assistant reply is persisted when the stream ends, even
- * if the client disconnects mid-stream.
+ * `chat_message`. The assistant reply is persisted as it streams
+ * (`startChatRun`), even if the client disconnects mid-stream.
  */
 export async function aiChat(c: TValidContext<TAiChat>) {
   const body = c.req.valid("json");
@@ -76,26 +64,14 @@ export async function aiChat(c: TValidContext<TAiChat>) {
       agent.tools,
     );
 
-    return await createAgentUIStreamResponse({
+    const stream = await startChatRun({
+      c,
       agent,
-      uiMessages: toModelHistory(messages),
-      originalMessages: messages,
-      generateMessageId,
-      messageMetadata: usageMetadata,
-      // Drain a copy of the stream so the run (and `onEnd`) completes even if
-      // the client goes away.
-      consumeSseStream: ({ stream }) =>
-        c.executionCtx.waitUntil(consumeStream({ stream })),
-      onEnd: ({ responseMessage }) => {
-        if (responseMessage.parts.length === 0) return;
-        c.executionCtx.waitUntil(
-          saveMessage(supabaseAdmin, body.sessionId, responseMessage).catch(
-            (error: unknown) =>
-              console.error("aiChat: saving reply failed:", error),
-          ),
-        );
-      },
+      sessionId: body.sessionId,
+      messages,
+      leaseMessageId: leaseHolder(messages).id,
     });
+    return createUIMessageStreamResponse({ stream });
   } catch (error) {
     if (error instanceof ChatError) {
       return errorResponse(c, {
