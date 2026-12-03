@@ -2,6 +2,7 @@ import { HTTP_STATUS } from "@/constants/error";
 import { errorResponse, successResponse } from "@/libs/response";
 import { chatAgent } from "@/services/ai/agents/chat.agent";
 import { ChatError } from "@/services/ai/chat/chat.error";
+import { assertFileUrlsAllowed } from "@/services/ai/chat/file-policy.service";
 import { saveMessage } from "@/services/ai/chat/message.service";
 import { toModelHistory } from "@/services/ai/chat/model-input.service";
 import { prepareTurn } from "@/services/ai/chat/turn.service";
@@ -38,6 +39,12 @@ function usageMetadata({
     : undefined;
 }
 
+/** File host policy first, then the feature flags. */
+async function assertInputAllowed(c: TValidContext<TAiChat>, body: TAiChat) {
+  assertFileUrlsAllowed(body, c.env.SUPABASE_URL);
+  await assertChatInputAllowed(c, body);
+}
+
 /**
  * `POST /ai/chat`. The backend owns the conversation: the client sends only
  * the new user message (or approval decisions) and the history is loaded from
@@ -51,7 +58,7 @@ export async function aiChat(c: TValidContext<TAiChat>) {
   try {
     if (!userClaims)
       throw new ChatError(HTTP_STATUS.UNAUTHORIZED, "Not authenticated");
-    await assertChatInputAllowed(c, body);
+    await assertInputAllowed(c, body);
     const agent = chatAgent(c);
     const messages = await prepareTurn(
       supabase,

@@ -22,3 +22,15 @@ export const MESSAGE_TYPE_BY_ROLE = {
   assistant: "ai",
   system: "system",
 } as const;
+
+/** Max file parts in one user message. */
+export const MAX_FILE_PARTS = 4;
+
+/** Max decoded size of one `data:` file part. */
+export const MAX_DATA_URL_BYTES = 5 * 1024 * 1024;
+
+/** Max request body for `POST /ai/chat` (a few base64 images plus overhead). */
+export const MAX_CHAT_BODY_BYTES = 8 * 1024 * 1024;
+
+/** Path prefix of public Supabase Storage objects; the only remote file URLs accepted. */
+export const STORAGE_PUBLIC_PATH = "/storage/v1/object/public/";

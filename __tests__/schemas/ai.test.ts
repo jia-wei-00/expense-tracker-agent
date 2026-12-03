@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { chatSchema } from "@/schemas/ai";
+import { MAX_DATA_URL_BYTES } from "@/constants/ai";
+
+const file = (url = "https://proj.supabase.co/storage/v1/object/public/a.jpg") => ({
+  type: "file" as const,
+  mediaType: "image/jpeg",
+  url,
+});
+const body = (parts: unknown[]) => ({
+  sessionId: crypto.randomUUID(),
+  message: { id: "m1", role: "user", parts: [{ type: "text", text: "hi" }, ...parts] },
+});
+
+describe("chatSchema file limits", () => {
+  it("four file parts parse", () => {
+    expect(chatSchema.safeParse(body([file(), file(), file(), file()])).success).toBe(true);
+  });
+  it("five file parts fail", () => {
+    expect(chatSchema.safeParse(body(Array.from({ length: 5 }, () => file()))).success).toBe(false);
+  });
+  it("oversized data url fails", () => {
+    const big = `data:image/png;base64,${btoa("a".repeat(MAX_DATA_URL_BYTES + 1))}`;
+    expect(chatSchema.safeParse(body([file(big)])).success).toBe(false);
+  });
+});

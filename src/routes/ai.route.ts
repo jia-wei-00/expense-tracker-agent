@@ -1,5 +1,9 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+import { MAX_CHAT_BODY_BYTES } from "@/constants/ai";
+import { HTTP_STATUS } from "@/constants/error";
+import { errorResponse } from "@/libs/response";
 import { withSupabase } from "@supabase/server/adapters/hono";
 import zValidator from "@/middlewares/zod.validator";
 import { chatSchema, scanSchema } from "@/schemas/ai";
@@ -17,6 +21,17 @@ ai.use(
     origin: (origin, c) => c.env.CORS_ORIGIN || origin,
     allowHeaders: ["Content-Type", "Authorization"],
     allowMethods: ["GET", "POST", "OPTIONS"],
+  }),
+);
+ai.use(
+  "/chat",
+  bodyLimit({
+    maxSize: MAX_CHAT_BODY_BYTES,
+    onError: (c) =>
+      errorResponse(c, {
+        status: HTTP_STATUS.PAYLOAD_TOO_LARGE,
+        title: "Request too large",
+      }),
   }),
 );
 ai.use("*", withSupabase({ auth: "user" }));

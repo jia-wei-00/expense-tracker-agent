@@ -1,4 +1,6 @@
+import { MAX_DATA_URL_BYTES, MAX_FILE_PARTS } from "@/constants/ai";
 import { addExpenseSchema } from "@/schemas/expense";
+import { dataUrlByteLength } from "@/utils/file-url";
 import { z } from "zod";
 
 const textPartSchema = z.object({
@@ -23,7 +25,21 @@ const userMessageSchema = z.object({
   role: z.literal("user"),
   parts: z
     .array(z.discriminatedUnion("type", [textPartSchema, filePartSchema]))
-    .min(1),
+    .min(1)
+    .refine(
+      (parts) =>
+        parts.filter((part) => part.type === "file").length <= MAX_FILE_PARTS,
+      { message: `At most ${String(MAX_FILE_PARTS)} files per message` },
+    )
+    .refine(
+      (parts) =>
+        parts.every(
+          (part) =>
+            part.type !== "file" ||
+            (dataUrlByteLength(part.url) ?? 0) <= MAX_DATA_URL_BYTES,
+        ),
+      { message: "File too large" },
+    ),
 });
 
 const approvalsSchema = z
