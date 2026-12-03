@@ -116,10 +116,39 @@ limit immediately and keeps this month's counts.
 
 ## Retention (lapsed subscribers)
 
-Free users store everything on the device and have no cloud rows. When a plan
-gains entitlement the app uploads its local rows through the
-`import_local_data(payload jsonb)` RPC (idempotent on each table's
-`client_id`). Every day at 05:00 Asia/Kuala_Lumpur,
+Free users store everything on the device and have no cloud rows. Paid
+devices sync two ways through the ledger tables' `updated_at` column (set by a
+trigger on every update; devices pull rows changed since their cursor) and the
+`import_local_data(payload jsonb)` push RPC. When a plan gains entitlement the
+app pushes every local row; afterwards it pushes only what changed.
+
+Push payload (all keys optional, idempotent on `(user_id, client_id)`):
+
+```json
+{
+  "categories":   [{ "client_id", "name", "is_expense", "created_at", "dirty" }],
+  "loans":        [{ "client_id", "name", "total_amount", "interest_rate", "created_at", "dirty" }],
+  "expenses":     [{ "client_id", "name", "amount", "is_expense", "spend_date", "category_client_id", "created_at", "dirty" }],
+  "budgets":      [{ "client_id", "category_client_id", "amount", "created_at", "dirty" }],
+  "loan_records": [{ "client_id", "loan_client_id", "amount", "pay_date", "created_at", "dirty" }],
+  "deletes":      { "expenses": [], "budgets": [], "loans": [], "loan_records": [] }
+}
+```
+
+- `dirty: true` rows overwrite the cloud copy (last write to reach the server
+  wins); `dirty: false` or missing rows are inserted only if the cloud has no
+  such row.
+- `deletes` lists `client_id`s to remove. Deleting a loan also deletes its loan
+  records, listed or not.
+- Categories are insert-only: never updated or deleted. One is matched by
+  `client_id`, then merged by name, else inserted.
+
+Result: one object per table keyed by `client_id`, each value
+`{ "id": <bigint>, "updated_at": <timestamptz> }`, plus
+`"category_merges": { "<sent client_id>": "<cloud client_id>" }` for categories
+merged by name (the device re-points its rows to the cloud `client_id`).
+
+Every day at 05:00 Asia/Kuala_Lumpur,
 `purge_lapsed_user_data()` deletes all data (expenses, categories, budgets,
 loans, recurring expenses, chat history, chat audio) of users whose plan and
 billing grace ended more than 90 days ago. `user_profile` (keeps

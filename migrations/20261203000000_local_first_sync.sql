@@ -1,3 +1,8 @@
+-- Applied to production on 2026-12-03 as three migrations:
+-- local_first_sync_updated_at (section 1), local_first_sync_push_endpoint
+-- (section 2) and local_first_sync_wrap_plan_check (section 3), because the
+-- single file needed an interactive confirmation. Section 3 used ALTER POLICY
+-- instead of drop + create; the names and effect are identical.
 -- Two-way sync for local-first paid devices
 -- (docs/superpowers/specs/2026-12-02-local-first-sync-design.md › 6.1).
 --
@@ -285,42 +290,25 @@ grant execute on function public.import_local_data(jsonb) to authenticated;
 -- 20261102000000_require_plan_rls.sql and 20261202000100_recurring_plan_and_budget_flag.sql.
 
 -- expense
-drop policy "plan users insert own expenses" on public.expense;
-drop policy "plan users update own expenses" on public.expense;
-drop policy "plan users delete own expenses" on public.expense;
-
-create policy "plan users insert own expenses" on public.expense
-  for insert to authenticated
+alter policy "plan users insert own expenses" on public.expense
   with check ((select auth.uid()) = user_id and (select public.has_active_plan()));
-create policy "plan users update own expenses" on public.expense
-  for update to authenticated
+alter policy "plan users update own expenses" on public.expense
   using ((select auth.uid()) = user_id and (select public.has_active_plan()))
   with check ((select auth.uid()) = user_id and (select public.has_active_plan()));
-create policy "plan users delete own expenses" on public.expense
-  for delete to authenticated
+alter policy "plan users delete own expenses" on public.expense
   using ((select auth.uid()) = user_id and (select public.has_active_plan()));
 
 -- chat_session
-drop policy "plan users insert own sessions" on public.chat_session;
-drop policy "plan users update own sessions" on public.chat_session;
-drop policy "plan users delete own sessions" on public.chat_session;
-
-create policy "plan users insert own sessions" on public.chat_session
-  for insert to authenticated
+alter policy "plan users insert own sessions" on public.chat_session
   with check ((select auth.uid()) = user_id and (select public.has_active_plan()));
-create policy "plan users update own sessions" on public.chat_session
-  for update to authenticated
+alter policy "plan users update own sessions" on public.chat_session
   using ((select auth.uid()) = user_id and (select public.has_active_plan()))
   with check ((select auth.uid()) = user_id and (select public.has_active_plan()));
-create policy "plan users delete own sessions" on public.chat_session
-  for delete to authenticated
+alter policy "plan users delete own sessions" on public.chat_session
   using ((select auth.uid()) = user_id and (select public.has_active_plan()));
 
 -- chat_message (the Worker writes via the service role; clients read/delete)
-drop policy "plan users delete own messages" on public.chat_message;
-
-create policy "plan users delete own messages" on public.chat_message
-  for delete to authenticated
+alter policy "plan users delete own messages" on public.chat_message
   using (
     (select public.has_active_plan())
     and exists (
@@ -330,13 +318,9 @@ create policy "plan users delete own messages" on public.chat_message
   );
 
 -- recurring_expense
-drop policy "plan users insert own recurring expenses" on public.recurring_expense;
-drop policy "plan users update own recurring expenses" on public.recurring_expense;
-
-create policy "plan users insert own recurring expenses" on public.recurring_expense
-  for insert to authenticated
+alter policy "plan users insert own recurring expenses" on public.recurring_expense
   with check ((select auth.uid()) = user_id and (select public.has_active_plan()));
-create policy "plan users update own recurring expenses" on public.recurring_expense
-  for update to authenticated
+alter policy "plan users update own recurring expenses" on public.recurring_expense
   using ((select auth.uid()) = user_id and (select public.has_active_plan()))
   with check ((select auth.uid()) = user_id and (select public.has_active_plan()));
+
