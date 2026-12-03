@@ -1,6 +1,8 @@
 import { AGENT_MAX_STEPS } from "@/constants/ai";
 import { chatInstructions } from "@/services/ai/prompts/chat.prompt";
+import { budgetTools } from "@/services/ai/tools/budget.tools";
 import { expenseTools } from "@/services/ai/tools/expense.tools";
+import { recurringTools } from "@/services/ai/tools/recurring.tools";
 import type { TContext } from "@/types/common";
 import { getModel } from "@/utils/model";
 import * as ai from "ai";
@@ -17,7 +19,7 @@ export const chatAgent = (c: TContext) => {
   const agent = new ToolLoopAgent({
     model: getModel({ c }),
     instructions: chatInstructions(),
-    tools: expenseTools(c),
+    tools: { ...expenseTools(c), ...recurringTools(c), ...budgetTools(c) },
     stopWhen: isStepCount(AGENT_MAX_STEPS),
   });
   return agent;

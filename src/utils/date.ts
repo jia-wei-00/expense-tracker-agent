@@ -24,3 +24,22 @@ export const toSpendDate = (value: string) =>
   toMalaysiaLocalString(
     new Date(UTC_OFFSET_SUFFIX.test(value) ? value : `${value}+08:00`),
   );
+
+/**
+ * The Malaysia calendar month containing `now`: `month` as `YYYY-MM`, `from`
+ * its first instant and `to` the next month's first instant (exclusive), both
+ * in the `spend_date` format.
+ */
+export const malaysiaMonthRange = (now: Date) => {
+  const local = new Date(now.getTime() + MALAYSIA_OFFSET_MS);
+  const year = local.getUTCFullYear();
+  const monthIndex = local.getUTCMonth();
+  const firstOfMonth = (offset: number) =>
+    new Date(Date.UTC(year, monthIndex + offset, 1)).toISOString().slice(0, 19);
+
+  return {
+    month: firstOfMonth(0).slice(0, 7),
+    from: firstOfMonth(0),
+    to: firstOfMonth(1),
+  };
+};

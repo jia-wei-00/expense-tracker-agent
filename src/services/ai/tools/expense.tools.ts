@@ -18,23 +18,8 @@ import {
 } from "@/schemas/expense";
 import type { TContext } from "@/types/common";
 import type { TablesUpdate } from "@/types/database";
-import { sortKeys, toJson } from "@/utils/json";
+import { toMessage, toModelOutput } from "@/utils/tool-output";
 import { tool } from "ai";
-
-/** Best-effort human-readable message from an unknown thrown value. */
-const toMessage = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
-
-/**
- * A tool result as the model sees it, keys sorted. Replayed history comes from
- * `chat_message` (`jsonb`, which reorders keys), and Anthropic rejects a
- * thinking block once an earlier tool result's text changes, so the live run
- * and every replay must render the same text.
- */
-const toModelOutput = ({ output }: { output: unknown }) => ({
-  type: "json" as const,
-  value: sortKeys(toJson(output)),
-});
 
 /**
  * The user's expense/income categories, read through the per-user KV cache.
@@ -248,12 +233,17 @@ export const expenseTools = (c: TContext) => {
 
         const missing = ids.filter((id) => !data.some((row) => row.id === id));
         if (data.length === 0) {
-          return { ok: false, error: `No expenses found with ids ${ids.join(", ")}` };
+          return {
+            ok: false,
+            error: `No expenses found with ids ${ids.join(", ")}`,
+          };
         }
         return {
           ok: true,
           data,
-          ...(missing.length > 0 && { error: `Not found: ${missing.join(", ")}` }),
+          ...(missing.length > 0 && {
+            error: `Not found: ${missing.join(", ")}`,
+          }),
         };
       },
     }),
