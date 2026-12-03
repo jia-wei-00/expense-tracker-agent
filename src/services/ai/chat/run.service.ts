@@ -1,3 +1,4 @@
+import { CARD_LANG_HEADER } from "@/constants/approval-card";
 import { withApprovalCards } from "@/services/ai/approval/card-stream.service";
 import { buildApprovalCards } from "@/services/ai/approval/card.service";
 import { unexecutedApprovals } from "@/services/ai/chat/approval.service";
@@ -13,6 +14,7 @@ import type {
   TReplySnapshotHandler,
 } from "@/types/ai";
 import type { TContext, TSupabaseAdminClient } from "@/types/common";
+import { cardLangOf } from "@/utils/card-field";
 import {
   createAgentUIStream,
   createIdGenerator,
@@ -211,8 +213,9 @@ export async function startChatRun({
     throw error;
   }
 
+  const lang = cardLangOf(c.req.header(CARD_LANG_HEADER));
   const [toClient, toSave] = withApprovalCards(stream, (calls) =>
-    buildApprovalCards(c, calls),
+    buildApprovalCards(c, calls, lang),
   ).tee();
   c.executionCtx.waitUntil(
     saveRun({

@@ -1,5 +1,5 @@
 import { CARD_LABELS, CARD_VALUES } from "@/constants/approval-card";
-import { cardField, cardLangSchema } from "@/schemas/approval-card.schema";
+import { cardField } from "@/schemas/approval-card.schema";
 import { toolResult } from "@/schemas/tool-result.schema";
 import { z } from "zod";
 
@@ -24,7 +24,6 @@ export const setBudgetSchema = z.object({
     .positive()
     .describe("Monthly budget in MYR as a positive number.")
     .register(cardField, { label: CARD_LABELS.amount, kind: "money" }),
-  lang: cardLangSchema,
 });
 
 export const deleteBudgetSchema = z.object({
@@ -34,7 +33,6 @@ export const deleteBudgetSchema = z.object({
     .positive()
     .describe("The budget id to delete.")
     .register(cardField, { label: CARD_LABELS.budget, ref: "budget" }),
-  lang: cardLangSchema,
 });
 
 const budgetProgressSchema = z.object({

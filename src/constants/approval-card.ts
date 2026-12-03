@@ -1,5 +1,8 @@
 import type { TLocalized } from "@/types/approval-card";
 
+/** The request header that carries the app's UI language. */
+export const CARD_LANG_HEADER = "Accept-Language";
+
 /** Longest a step's cards may take to build before they are skipped. */
 export const CARD_BUILD_TIMEOUT_MS = 3000;
 

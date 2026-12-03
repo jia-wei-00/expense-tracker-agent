@@ -40,14 +40,22 @@ describe("fieldMeta", () => {
 });
 
 describe("cardLangOf", () => {
-  it("picks ms and zh case-insensitively", () => {
-    expect(cardLangOf("ms")).toBe("ms");
-    expect(cardLangOf("ZH")).toBe("zh");
-    expect(cardLangOf(" Ms ")).toBe("ms");
+  it.each([
+    ["ms", "ms"],
+    ["ms-MY", "ms"],
+    ["zh-CN,zh;q=0.9,en;q=0.8", "zh"],
+    ["ZH-hans", "zh"],
+    ["zh_TW", "zh"],
+    ["en-US", "en"],
+    ["fr-FR", "en"],
+    ["en,ms;q=0.5", "en"],
+    ["", "en"],
+    ["*", "en"],
+  ])("%s -> %s", (header, lang) => {
+    expect(cardLangOf(header)).toBe(lang);
   });
 
-  it("falls back to English", () => {
-    expect(cardLangOf("fr")).toBe("en");
+  it("falls back to English without a header", () => {
     expect(cardLangOf(undefined)).toBe("en");
     expect(cardLangOf(3)).toBe("en");
   });

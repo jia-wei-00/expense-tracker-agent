@@ -9,10 +9,10 @@ import type {
 import { fieldMeta, localize } from "@/utils/card-field";
 import { z } from "zod";
 
-/** The top-level fields of a tool input, in schema order, without `lang`. */
+/** The top-level fields of a tool input, in schema order. */
 const fieldsOf = (schema: z.ZodObject) =>
   Object.entries(schema.shape).flatMap(([key, field]) =>
-    key !== "lang" && field instanceof z.ZodType ? [{ key, field }] : [],
+    field instanceof z.ZodType ? [{ key, field }] : [],
   );
 
 /** A ref id as the card shows it: its name, "Overall" for `null`, or `#<id>`. */

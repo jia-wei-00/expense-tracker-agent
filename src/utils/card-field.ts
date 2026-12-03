@@ -37,10 +37,16 @@ export const fieldMeta = (schema: z.ZodType): TCardFieldMeta | undefined => {
   return inner ? fieldMeta(inner) : undefined;
 };
 
-/** The card language for a tool's `lang`: `ms` / `zh` in any case, else English. */
+/**
+ * The card language of an `Accept-Language` value: the primary subtag of its
+ * first language range (`ms-MY`, `zh-CN,zh;q=0.9`) when it is `ms` or `zh`,
+ * else English.
+ */
 export const cardLangOf = (value: unknown): TCardLang => {
-  const lang = typeof value === "string" ? value.trim().toLowerCase() : "";
-  if (lang === "ms" || lang === "zh") return lang;
+  if (typeof value !== "string") return "en";
+  const range = value.split(",")[0]?.split(";")[0] ?? "";
+  const primary = range.trim().toLowerCase().split(/[-_]/)[0];
+  if (primary === "ms" || primary === "zh") return primary;
   return "en";
 };
 

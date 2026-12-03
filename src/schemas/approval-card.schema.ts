@@ -15,7 +15,9 @@ export const cardFieldMetaSchema = z.object({
   /** Shown instead of `null`, e.g. "Overall". */
   nullLabel: localizedSchema.optional(),
   /** Shown instead of a boolean, e.g. Resume / Pause. */
-  values: z.object({ true: localizedSchema, false: localizedSchema }).optional(),
+  values: z
+    .object({ true: localizedSchema, false: localizedSchema })
+    .optional(),
 });
 
 /**
@@ -25,15 +27,6 @@ export const cardFieldMetaSchema = z.object({
  * schema and would drop the entry. Wrappers such as `.optional()` go after it.
  */
 export const cardField = z.registry<z.infer<typeof cardFieldMetaSchema>>();
-
-/** The `lang` input every write tool takes; it never reaches the database. */
-export const cardLangSchema = z
-  .string()
-  .max(8)
-  .optional()
-  .describe(
-    "The language of your reply to the user: en, ms or zh. The approval card is shown in it.",
-  );
 
 export const cardRowSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("text"), label: z.string(), value: z.string() }),

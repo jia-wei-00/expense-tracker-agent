@@ -1,6 +1,6 @@
 import { withContext } from "./context";
 import { buildApprovalCards } from "@/services/ai/approval/card.service";
-import type { TPendingCall } from "@/types/approval-card";
+import type { TCardLang, TPendingCall } from "@/types/approval-card";
 
 type TRow = Record<string, unknown>;
 type TQuery = {
@@ -71,14 +71,15 @@ export const pendingCall = (
   toolCallId = "call_1",
 ): TPendingCall => ({ toolCallId, toolName, input });
 
-/** Builds the cards of `calls` against `tables` as user `user-1`. */
+/** Builds the cards of `calls` in `lang` against `tables` as user `user-1`. */
 export const buildCards = async (
   calls: TPendingCall[],
+  lang: TCardLang = "en",
   tables: Record<string, TRow[]> = TABLES,
 ) => {
   const db = createFakeDb(tables);
   const cards = await withContext(db.supabase, (c) =>
-    buildApprovalCards(c, calls),
+    buildApprovalCards(c, calls, lang),
   );
   return { cards: cards ?? [], queries: db.queries };
 };

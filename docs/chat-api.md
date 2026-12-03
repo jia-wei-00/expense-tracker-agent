@@ -142,7 +142,7 @@ assistant message:
 }
 ```
 
-- Texts are in the language the model passed as `lang` (`ms`, `zh`, else English).
+- Texts are in the language of the `Accept-Language` header the app sends on every `POST /ai/chat` (its UI language): `ms`, `zh`, else English.
 - `money` values are numbers; `date` values are ISO local datetimes
   (`YYYY-MM-DDTHH:mm:ss`).
 - `items` lists the records of `addExpense` / `deleteExpense`; it is empty for the other tools.

@@ -5,7 +5,6 @@ import {
   everyQueryScoped,
   pendingCall,
 } from "../../../helpers/fake-db";
-import { cardLangSchema } from "@/schemas/approval-card.schema";
 import { cardSpec } from "@/services/ai/approval/card-specs";
 import {
   buildApprovalCards,
@@ -16,9 +15,10 @@ import { z } from "zod";
 
 describe("buildApprovalCards: rows", () => {
   it("setBudget card", async () => {
-    const { cards } = await buildCards([
-      pendingCall("setBudget", { category: 3, amount: 500, lang: "ms" }),
-    ]);
+    const { cards } = await buildCards(
+      [pendingCall("setBudget", { category: 3, amount: 500 })],
+      "ms",
+    );
     expect(cards).toEqual([
       {
         toolCallId: "call_1",
@@ -56,7 +56,8 @@ describe("buildApprovalCards: rows", () => {
 describe("buildApprovalCards: values", () => {
   it("budget ref with a null category reads Overall", async () => {
     const { cards } = await buildCards(
-      [pendingCall("deleteBudget", { id: 2, lang: "zh" })],
+      [pendingCall("deleteBudget", { id: 2 })],
+      "zh",
       {
         budget: [{ id: 2, category: null, expense_category: null }],
       },
@@ -80,34 +81,29 @@ describe("buildApprovalCards: values", () => {
 });
 
 describe("buildApprovalCards: language", () => {
-  it("unknown lang falls back to English", async () => {
-    const { cards } = await buildCards([
-      pendingCall("setBudget", { category: 3, amount: 5, lang: "fr" }),
-    ]);
-    expect(cards[0]?.title).toBe("Set budget");
-  });
-
-  it("lang is case-insensitive", async () => {
-    const { cards } = await buildCards([
-      pendingCall("setBudget", { category: 3, amount: 5, lang: "ZH" }),
-    ]);
-    expect(cards[0]?.title).toBe("设置预算");
+  it("every card of a step is in the one language", async () => {
+    const { cards } = await buildCards(
+      [
+        pendingCall("setBudget", { category: 3, amount: 5 }, "call_1"),
+        pendingCall("deleteBudget", { id: 2 }, "call_2"),
+      ],
+      "zh",
+    );
+    expect(cards.map((card) => card.title)).toEqual(["设置预算", "删除预算"]);
   });
 });
 
 describe("prepareCard", () => {
   it("unlabelled field shows raw key", async () => {
     const spec = cardSpec({
-      schema: z.object({ note: z.string(), lang: cardLangSchema }),
+      schema: z.object({ note: z.string() }),
       title: { en: "Test", ms: "Test", zh: "Test" },
       destructive: false,
     });
-    const prepared = prepareCard(
-      spec,
-      pendingCall("test", { note: "x", lang: "ms" }),
-    );
+    const prepared = prepareCard(spec, pendingCall("test", { note: "x" }));
     const card = await withContext(createFakeDb({}).supabase, async (c) =>
       prepared?.build({
+        lang: "en",
         names: {
           category: new Map(),
           recurring: new Map(),
@@ -140,27 +136,29 @@ describe("prepareCard: failures", () => {
 
 describe("buildApprovalCards: lookups", () => {
   it("two calls in one step share one query per ref type", async () => {
-    const { cards, queries } = await buildCards([
-      pendingCall("setBudget", { category: 3, amount: 500 }, "call_1"),
-      pendingCall(
-        "addRecurring",
-        {
-          name: "rent",
-          amount: 900,
-          category: 4,
-          is_expense: true,
-          day_of_month: 1,
-          lang: "ms",
-        },
-        "call_2",
-      ),
-    ]);
+    const { cards, queries } = await buildCards(
+      [
+        pendingCall("setBudget", { category: 3, amount: 500 }, "call_1"),
+        pendingCall(
+          "addRecurring",
+          {
+            name: "rent",
+            amount: 900,
+            category: 4,
+            is_expense: true,
+            day_of_month: 1,
+          },
+          "call_2",
+        ),
+      ],
+      "ms",
+    );
     expect(queries.filter((q) => q.table === "expense_category")).toHaveLength(
       1,
     );
     expect(everyQueryScoped(queries)).toBe(true);
     expect(cards.map((card) => card.title)).toEqual([
-      "Set budget",
+      "Tetapkan bajet",
       "Tambah berulang",
     ]);
     expect(cards[1]?.rows).toEqual([
@@ -196,7 +194,6 @@ describe("buildApprovalCards: updateExpense", () => {
         id: 1,
         spend_date: "2026-12-04T12:30:00",
         amount: 20,
-        lang: "en",
       }),
     ]);
     expect(cards[0]?.title).toBe("Update record");
@@ -249,7 +246,7 @@ describe("buildApprovalCards: failures", () => {
       }),
     };
     const cards = await withContext(failing, (c) =>
-      buildApprovalCards(c, [pendingCall("deleteRecurring", { id: 7 })]),
+      buildApprovalCards(c, [pendingCall("deleteRecurring", { id: 7 })], "en"),
     );
     expect(cards?.[0]?.rows).toEqual([
       { kind: "text", label: "Recurring", value: "#7" },

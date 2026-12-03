@@ -1,5 +1,5 @@
 import { CARD_LABELS, CARD_VALUES } from "@/constants/approval-card";
-import { cardField, cardLangSchema } from "@/schemas/approval-card.schema";
+import { cardField } from "@/schemas/approval-card.schema";
 import { toolResult } from "@/schemas/tool-result.schema";
 import { z } from "zod";
 
@@ -95,7 +95,6 @@ export const addExpensesSchema = z.object({
     .describe(
       "Every record the user asked to add. Pass them all in one call (one approval for all).",
     ),
-  lang: cardLangSchema,
 });
 
 export const updateExpenseSchema = z.object({
@@ -132,7 +131,6 @@ export const updateExpenseSchema = z.object({
   spend_date: isoDateTime
     .register(cardField, { label: CARD_LABELS.date, kind: "date" })
     .optional(),
-  lang: cardLangSchema,
 });
 
 export const deleteExpenseSchema = z.object({
@@ -143,7 +141,6 @@ export const deleteExpenseSchema = z.object({
     .describe(
       "Ids of every expense record to delete. Pass all records the user asked to delete in one call.",
     ),
-  lang: cardLangSchema,
 });
 
 const categorySchema = z.object({

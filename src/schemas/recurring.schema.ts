@@ -1,5 +1,5 @@
 import { CARD_LABELS, CARD_VALUES } from "@/constants/approval-card";
-import { cardField, cardLangSchema } from "@/schemas/approval-card.schema";
+import { cardField } from "@/schemas/approval-card.schema";
 import { toolResult } from "@/schemas/tool-result.schema";
 import { z } from "zod";
 
@@ -45,7 +45,6 @@ export const addRecurringSchema = z.object({
     .describe("true for expense, false for income. Must match the category.")
     .register(cardField, { label: CARD_LABELS.type, values: typeValues }),
   day_of_month: dayOfMonth,
-  lang: cardLangSchema,
 });
 
 export const updateRecurringSchema = z.object({
@@ -72,7 +71,6 @@ export const updateRecurringSchema = z.object({
     .register(cardField, { label: CARD_LABELS.type, values: typeValues })
     .optional(),
   day_of_month: dayOfMonth.optional(),
-  lang: cardLangSchema,
 });
 
 export const setRecurringActiveSchema = z.object({
@@ -84,12 +82,10 @@ export const setRecurringActiveSchema = z.object({
       label: CARD_LABELS.status,
       values: { true: CARD_VALUES.resume, false: CARD_VALUES.pause },
     }),
-  lang: cardLangSchema,
 });
 
 export const deleteRecurringSchema = z.object({
   id: recurringId,
-  lang: cardLangSchema,
 });
 
 const recurringRecordSchema = z.object({

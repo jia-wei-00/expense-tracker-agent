@@ -99,5 +99,5 @@ export type TPendingCall = {
 /** A call whose input parsed: the ids it needs and how to build its card. */
 export type TPreparedCard = {
   ids: TCardRefIds;
-  build: (ctx: Omit<TCardContext, "lang">) => Promise<TApprovalCard>;
+  build: (ctx: TCardContext) => Promise<TApprovalCard>;
 };

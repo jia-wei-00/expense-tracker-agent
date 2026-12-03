@@ -13,7 +13,7 @@ The owner wants the backend to describe each card, so the app draws any write to
 - The backend builds one card per pending approval and sends it with the message; the app has no per-tool approval code.
 - A new write tool needs backend changes only: label its input fields and give it a title.
 - Card values always come from the exact stored tool call plus the database. The model never writes card text.
-- The card is in the language the AI is replying in (`en`, `ms`, `zh`).
+- The card is in the app's UI language, from the `Accept-Language` header (`en`, `ms`, `zh`).
 - `GATED_WRITE_TOOLS`, `APPROVAL_CARD_FEATURE`, `X-Client-Features` and `client-features.ts` are removed; the model is always offered every tool.
 
 ## Non-goals
@@ -27,7 +27,7 @@ The owner wants the backend to describe each card, so the app draws any write to
 
 - A card that can disagree with the call that will run (any model-written card text).
 - A write tool field the user never sees on the card (a hidden change).
-- Any change to what the model sees: tool definitions sent to the model may only change by the new `lang` field; replayed history must stay identical (Anthropic thinking blocks, prompt cache).
+- Any change to what the model sees: tool definitions and the system prompt sent to the model must not change; replayed history must stay identical (Anthropic thinking blocks, prompt cache).
 - Approving being blocked because a card could not be built.
 
 ## Approaches considered
@@ -83,16 +83,14 @@ Usage: `amount: z.number().positive().describe("…").register(cardField, { labe
 
 ### Language
 
-Every write tool's input gets `lang: z.string().max(8).optional()` with a description telling the model to set it to the language of its reply: `en`, `ms` or `zh`. It is a plain string, not an enum, so a stray value such as `"fr"` can never make the tool call fail validation; anything other than `ms` / `zh` (case-insensitive) means English. The prompt gets one rule saying the same, plus a rule that the AI replies only in English, Malay or Simplified Chinese: the language of the user's latest message when it is one of these, otherwise English. So the reply, the card and the app's own languages always match. Every write tool's `execute` destructures `lang` away and never passes it to the database (`addRecurring` spreads its input into the insert today; `updateRecurring` spreads `fields`).
-
-Adding `lang` changes the tool definitions the model sees, so the prompt cache prefix changes once at deploy; accepted (removing the "update the app" prompt line changes it anyway). Old stored tool calls have no `lang` and still validate because it is optional; no `migrations/` script is needed for stored sessions.
+The app sends its UI language in the `Accept-Language` header on every `POST /ai/chat`. `startChatRun` parses it once (`cardLangOf`: the primary subtag of the first language range, `ms` / `zh` case-insensitive, anything else or missing means English) and every card of the run is built in that language. This replaced a `lang` tool input the model had to fill, which cost about 300 input tokens on every request; the language stays out of the prompt and the tool schemas, so both are one static string for every user. The prompt keeps one rule: the AI replies only in English, Malay or Simplified Chinese, in the language of the user's latest message when it is one of these, otherwise English.
 
 ### Card specs and the builder (`src/services/ai/approval/`)
 
 - `card-specs.ts`: one entry per write tool — `{ title: TLocalized; destructive: boolean; build?: (input, ctx) => Promise<Pick<TApprovalCard,"rows"|"items">> }` — typed against the agent's tool names.
 - `card.service.ts`:
-  - `buildApprovalCards(c, calls: { toolCallId, toolName, input }[])` builds every card of one step, each in the language of its own call's `lang`: it parses each input with the tool's input schema, collects every `ref` id across the calls, resolves them with one query per ref type (`.in("id", ids).eq("user_id", userId)` on the user-scoped client, so RLS applies too), then builds each card. The whole build has a 3-second timeout; on timeout no cards are sent for that step.
-  - Generic build: for each top-level input field in schema order (all write tool inputs are flat objects; `updateRecurring`'s `fields` is only a rest-destructure in `execute`), skipping `lang` and `undefined` values, unwrap to the registered field and make one row: `ref` → resolved name, or `#<id>` when not found or not the user's; `null` → `nullLabel` or `—`; boolean → `values` label or a localized Yes/No; `kind` money/date → typed row; an array or object without an override → its JSON text; anything else → text. An unlabelled field still shows, labelled with its raw key. (`setBudget.category` is a category id or null, so it uses `ref: "category"` with `nullLabel`.)
+  - `buildApprovalCards(c, calls: { toolCallId, toolName, input }[])` builds every card of one step, all in the one language of the request: it parses each input with the tool's input schema, collects every `ref` id across the calls, resolves them with one query per ref type (`.in("id", ids).eq("user_id", userId)` on the user-scoped client, so RLS applies too), then builds each card. The whole build has a 3-second timeout; on timeout no cards are sent for that step.
+  - Generic build: for each top-level input field in schema order (all write tool inputs are flat objects; `updateRecurring`'s `fields` is only a rest-destructure in `execute`), skipping `undefined` values, unwrap to the registered field and make one row: `ref` → resolved name, or `#<id>` when not found or not the user's; `null` → `nullLabel` or `—`; boolean → `values` label or a localized Yes/No; `kind` money/date → typed row; an array or object without an override → its JSON text; anything else → text. An unlabelled field still shows, labelled with its raw key. (`setBudget.category` is a category id or null, so it uses `ref: "category"` with `nullLabel`.)
   - Ref names: category → `expense_category.name`; recurring → `recurring.name`; budget → its category name, or the localized "Overall" when its category is null; expense → `expense.name`.
   - Overrides: `addExpense` → `items` from `expenses` (category names resolved); `deleteExpense` → `items` from the rows found for `ids`, plus a text row listing ids not found.
 - A tool without a spec, or a builder error, logs and produces no card for that call.
@@ -119,7 +117,7 @@ Cards stay in the message after the call is approved, denied or superseded; the 
 - `PendingApproval` gets `card: ApprovalCard?`, matched to the tool part by `toolCallId` in `pendingApprovalsOf`.
 - A row with an unknown `kind` (a newer backend) is shown as text with its value as a string; an unknown item field is ignored.
 - `ApprovalCardTile` (exists today, taking the old model) is rewritten to take the new card: title; rows (`money` with the user's currency symbol, `date` with the app's date format); items in transaction-row style; error colour when `destructive`.
-- No card → today's generic `key: value` tile (input fields except `lang`), titled with the existing `agent_pending_generic` string and the tool name, so approving always works.
+- No card → today's generic `key: value` tile (input fields), titled with the existing `agent_pending_generic` string and the tool name, so approving always works.
 - Removed: `ApprovalCards.kt` (`ApprovalLookup`, `approvalCardOf`, `RepositoryApprovalLookup`), `ApprovalSources.kt`, `DeleteApprovalRow.kt`, the add/update/delete branches and `updateFields` in `PendingActionPanel.kt`, `PendingApproval`'s per-tool accessors (`addItems`, `expenseIds`, …), `WriteTool` / `canonicalWriteTool` where only approval rendering used them, and `X-Client-Features` (`CLIENT_FEATURES`).
 
 ### Rollout

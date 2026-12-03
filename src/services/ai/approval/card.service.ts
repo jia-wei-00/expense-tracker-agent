@@ -7,6 +7,7 @@ import { resolveRefs } from "@/services/ai/approval/card-refs.service";
 import type {
   TApprovalCard,
   TCardContext,
+  TCardLang,
   TCardRef,
   TCardRefIds,
   TCardSpec,
@@ -15,7 +16,7 @@ import type {
   TWriteToolName,
 } from "@/types/approval-card";
 import type { TContext } from "@/types/common";
-import { cardLangOf, localize } from "@/utils/card-field";
+import { localize } from "@/utils/card-field";
 import type { z } from "zod";
 
 const isWriteTool = (name: string): name is TWriteToolName =>
@@ -53,7 +54,6 @@ export const prepareCard = <S extends z.ZodObject>(
   }
   const input: z.output<S> = parsed.data;
   const fields: Readonly<Record<string, unknown>> = input;
-  const lang = cardLangOf(fields.lang);
   let ids: TCardRefIds;
   try {
     ids = mergeIds([
@@ -67,14 +67,13 @@ export const prepareCard = <S extends z.ZodObject>(
 
   return {
     ids,
-    build: async (base) => {
-      const ctx = { ...base, lang };
+    build: async (ctx) => {
       const body = spec.build
         ? await spec.build(input, ctx)
         : { rows: genericRows(spec.schema, fields, ctx), items: [] };
       return {
         toolCallId: call.toolCallId,
-        title: localize(spec.title, lang),
+        title: localize(spec.title, ctx.lang),
         destructive: spec.destructive,
         ...body,
       };
@@ -105,10 +104,10 @@ const prepare = (call: TPendingCall) => {
 /** Builds one card; a builder error is logged and skips that card. */
 const buildOne = async (
   { call, prepared }: { call: TPendingCall; prepared: TPreparedCard },
-  base: Omit<TCardContext, "lang">,
+  ctx: TCardContext,
 ) => {
   try {
-    return [await prepared.build(base)];
+    return [await prepared.build(ctx)];
   } catch (error) {
     console.error(`approval card: build failed for ${call.toolName}`, error);
     return [];
@@ -116,14 +115,14 @@ const buildOne = async (
 };
 
 /**
- * Builds the approval cards of one step's pending write calls, each in its
- * own call's `lang`. Ref ids of every call are resolved together, one query
- * per ref type. Never throws: a call without a spec, with an input that fails
+ * Builds the approval cards of one step's pending write calls, all in `lang`.
+ * Ref ids of every call are resolved together, one query per ref type. Never throws: a call without a spec, with an input that fails
  * its schema, or whose builder fails is logged and gets no card.
  */
 export const buildApprovalCards = async (
   c: TContext,
   calls: TPendingCall[],
+  lang: TCardLang,
 ): Promise<TApprovalCard[]> => {
   const supabase = c.var.supabaseContext.supabase;
   const userId = c.var.supabaseContext.userClaims?.id;
@@ -140,7 +139,7 @@ export const buildApprovalCards = async (
     mergeIds(prepared.map((p) => p.prepared.ids)),
   );
   const cards = await Promise.all(
-    prepared.map((p) => buildOne(p, { names, supabase, userId })),
+    prepared.map((p) => buildOne(p, { lang, names, supabase, userId })),
   );
   return cards.flat();
 };

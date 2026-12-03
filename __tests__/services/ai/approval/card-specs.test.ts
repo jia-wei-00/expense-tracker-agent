@@ -52,7 +52,6 @@ describe("APPROVAL_CARD_SPECS", () => {
       ).toBe(true);
       if ("build" in spec) continue;
       for (const [key, field] of Object.entries(spec.schema.shape)) {
-        if (key === "lang") continue;
         expect(field, `${name}.${key}`).toBeInstanceOf(z.ZodType);
         if (!(field instanceof z.ZodType)) continue;
         const label = fieldMeta(field)?.label;

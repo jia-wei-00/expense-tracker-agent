@@ -16,8 +16,8 @@ describe("chatInstructions", () => {
     expect(chatInstructions()).not.toContain("update the app");
   });
 
-  it("prompt tells the model to set lang", () => {
-    expect(chatInstructions()).toContain("lang");
+  it("prompt does not mention a lang input", () => {
+    expect(chatInstructions()).not.toContain('"lang"');
   });
 
   it("prompt limits replies to three languages", () => {

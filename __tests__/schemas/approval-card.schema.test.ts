@@ -10,10 +10,7 @@ import {
   deleteExpenseSchema,
   updateExpenseSchema,
 } from "@/schemas/expense";
-import {
-  approvalCardSchema,
-  cardField,
-} from "@/schemas/approval-card.schema";
+import { approvalCardSchema, cardField } from "@/schemas/approval-card.schema";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -84,17 +81,10 @@ describe("card field labels", () => {
     expect(cardField.get(day)?.label.en).toBe("Day of month");
   });
 
-  it("any lang string passes the input schema", () => {
-    expect(
-      setBudgetSchema.safeParse({ category: null, amount: 5, lang: "fr" })
-        .success,
-    ).toBe(true);
-  });
-
-  it("lang is capped at 8 characters", () => {
-    expect(
-      setBudgetSchema.safeParse({ category: null, amount: 5, lang: "x".repeat(9) })
-        .success,
-    ).toBe(false);
+  it("no write tool schema has a lang property", () => {
+    for (const schema of writeSchemas) {
+      expect(Object.keys(schema.shape)).not.toContain("lang");
+      expect(JSON.stringify(z.toJSONSchema(schema))).not.toContain("lang");
+    }
   });
 });
