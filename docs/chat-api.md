@@ -5,16 +5,6 @@ approval decisions); history is loaded and persisted server-side.
 
 All requests need `Authorization: Bearer <supabase access_token>`.
 
-`POST /ai/chat` also accepts an optional `X-Client-Features` header: a
-comma-separated list of tokens (trimmed, case-insensitive) saying what the app
-can render. Send `X-Client-Features: approval-card` only if the app can show
-approval cards for every write tool. Without it, the recurring and budget write
-tools (`addRecurring`, `updateRecurring`, `setRecurringActive`,
-`deleteRecurring`, `setBudget`, `deleteBudget`) are not offered to the model;
-read tools are always offered. Stored history from any device still loads.
-Send the header on every `POST /ai/chat` (new message, approvals and retry):
-each request builds the tool set the model is offered for that run.
-
 ## Sessions and history: read directly from Supabase
 
 RLS limits both tables to the signed-in user. The client may **read**
@@ -127,6 +117,40 @@ and `retry` requests are free. See `docs/subscription-api.md` for limits per tie
 A stored reply whose run failed mid-stream carries `metadata.error: true` (what
 streamed before the failure is kept); show "Couldn't get a reply. [Retry]"
 under it. A reply that succeeds (including a retried one) has no `error` key.
+
+### Approval cards
+
+For every write call waiting for approval the backend streams one card part,
+just before the step ends (or at the end of the stream), and stores it on the
+assistant message:
+
+```ts
+{
+  type: "data-approval-card",
+  id: toolCallId, // same as data.toolCallId
+  data: {
+    toolCallId: string,
+    title: string,        // e.g. "Add records"; already in the user's language
+    destructive: boolean, // true for delete tools
+    rows: (
+      | { kind: "text"; label: string; value: string }
+      | { kind: "money"; label: string; value: number }
+      | { kind: "date"; label: string; value: string }
+    )[],
+    items: { name: string; amount: number; isExpense: boolean; category: string | null; date: string | null }[],
+  },
+}
+```
+
+- Texts are in the language of the `Accept-Language` header the app sends on every `POST /ai/chat` (its UI language): `ms`, `zh`, else English.
+- `money` values are numbers; `date` values are ISO local datetimes
+  (`YYYY-MM-DDTHH:mm:ss`).
+- `items` lists the records of `addExpense` / `deleteExpense`; it is empty for the other tools.
+- Match a card to its tool part by `id` = `toolCallId`. Show it only while that
+  tool part is `approval-requested`: the card stays in the message after the
+  call is answered.
+- A card may be absent (the build failed or timed out). Fall back to rendering
+  the tool part's `input`.
 
 ### React Native wiring
 

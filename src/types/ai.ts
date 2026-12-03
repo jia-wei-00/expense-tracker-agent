@@ -5,7 +5,8 @@ import type {
   scanSchema,
 } from "@/schemas/ai";
 import type { chatAgent } from "@/services/ai/agents/chat.agent";
-import type { InferAgentUIMessage } from "ai";
+import type { TApprovalCard } from "@/types/approval-card";
+import type { InferUITools, UIMessage } from "ai";
 import type { z } from "zod";
 
 export type TAiChat = z.infer<typeof chatSchema>;
@@ -21,10 +22,14 @@ export type TChatMessageMetadata = z.infer<typeof chatMetadataSchema>;
 /** Tools of the chat agent; stored tool parts are validated against these. */
 export type TChatTools = ReturnType<typeof chatAgent>["tools"];
 
-/** A stored chat message, typed by the chat agent's tools. */
-export type TChatMessage = InferAgentUIMessage<
-  ReturnType<typeof chatAgent>,
-  TChatMessageMetadata
+/**
+ * A stored chat message, typed by the chat agent's tools. Written out rather
+ * than `InferAgentUIMessage`, which allows no data parts.
+ */
+export type TChatMessage = UIMessage<
+  TChatMessageMetadata,
+  { "approval-card": TApprovalCard },
+  InferUITools<TChatTools>
 >;
 
 export type TChatMessagePart = TChatMessage["parts"][number];

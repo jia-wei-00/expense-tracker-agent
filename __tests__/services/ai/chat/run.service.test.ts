@@ -1,6 +1,6 @@
+import { streamOf } from "../../../helpers/stream";
 import { readReply, saveOnceRun } from "@/services/ai/chat/run.service";
 import type { TChatMessage, TChatMessagePart } from "@/types/ai";
-import type { UIMessageChunk } from "ai";
 import { describe, expect, it } from "vitest";
 
 const approved: TChatMessagePart = {
@@ -34,15 +34,6 @@ function recorder() {
     return Promise.resolve();
   };
   return { saved, save };
-}
-
-function streamOf(chunks: UIMessageChunk[]): ReadableStream<UIMessageChunk> {
-  return new ReadableStream({
-    start(controller) {
-      for (const chunk of chunks) controller.enqueue(chunk);
-      controller.close();
-    },
-  });
 }
 
 describe("saveOnceRun", () => {

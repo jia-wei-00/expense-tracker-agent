@@ -1,6 +1,7 @@
 import { CHAT_HISTORY_LIMIT, MESSAGE_TYPE_BY_ROLE } from "@/constants/ai";
 import { HTTP_STATUS, PG_ERROR_CODE } from "@/constants/error";
 import { chatMetadataSchema } from "@/schemas/ai";
+import { approvalCardSchema } from "@/schemas/approval-card.schema";
 import { ChatError } from "@/services/ai/chat/chat.error";
 import { withRunLease } from "@/services/ai/chat/lease.service";
 import type { TChatMessage, TChatTools } from "@/types/ai";
@@ -11,7 +12,8 @@ import { validateUIMessages } from "ai";
 /**
  * The most recent `CHAT_HISTORY_LIMIT` messages, oldest first. `data` is an
  * untyped `jsonb` column, so rows are validated (message shape, metadata, tool
- * inputs/outputs against `tools`) before they are used as `TChatMessage`.
+ * inputs/outputs against `tools`, approval cards) before they are used as
+ * `TChatMessage`.
  */
 export async function loadMessages(
   supabase: TSupabaseClient,
@@ -31,6 +33,7 @@ export async function loadMessages(
   return validateUIMessages<TChatMessage>({
     messages: data.reverse().map((row) => row.data),
     metadataSchema: chatMetadataSchema,
+    dataSchemas: { "approval-card": approvalCardSchema },
     tools,
   });
 }

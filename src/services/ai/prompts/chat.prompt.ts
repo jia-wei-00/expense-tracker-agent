@@ -22,6 +22,6 @@ Rules:
 - Adding, updating and deleting records requires the user's approval. Never say a change is done until its tool returns a successful result.
 - Recurring expenses repeat on a day of the month. Pass the category id from listExpensesCategory, never a category name. Use the recurring tools to list, add, update, pause/resume and delete them.
 - Budgets: an overall budget has a null category; each category has at most one budget. Setting a budget for a category that already has one replaces it. For "how much is left" or "am I over budget", call listBudgets and report its numbers.
-- Only the tools you are given exist. If a request needs a tool you do not have, tell the user to update the app.
+- Reply only in English, Malay or Simplified Chinese: use the language of the user's latest message when it is one of these, otherwise English.
 - For greetings, reply briefly and offer to help track expenses.
 - Never invent financial data.`;

@@ -1,3 +1,6 @@
+import { CARD_LANG_HEADER } from "@/constants/approval-card";
+import { withApprovalCards } from "@/services/ai/approval/card-stream.service";
+import { buildApprovalCards } from "@/services/ai/approval/card.service";
 import { unexecutedApprovals } from "@/services/ai/chat/approval.service";
 import { releaseRunLease } from "@/services/ai/chat/lease.service";
 import { saveMessage } from "@/services/ai/chat/message.service";
@@ -11,6 +14,7 @@ import type {
   TReplySnapshotHandler,
 } from "@/types/ai";
 import type { TContext, TSupabaseAdminClient } from "@/types/common";
+import { cardLangOf } from "@/utils/card-field";
 import {
   createAgentUIStream,
   createIdGenerator,
@@ -152,10 +156,30 @@ async function saveRun({
 }
 
 /**
+ * The agent's UI message stream for a run on `messages`. The model sees the
+ * history as `toModelHistory` makes it; the reply extends the stored one.
+ */
+function agentStream(
+  agent: TChatAgent,
+  messages: TChatMessage[],
+  replyId: string | undefined,
+): Promise<ReadableStream<UIMessageChunk>> {
+  return createAgentUIStream({
+    agent,
+    uiMessages: toModelHistory(messages),
+    originalMessages: messages,
+    generateMessageId:
+      replyId === undefined ? generateMessageId : () => replyId,
+    messageMetadata: usageMetadata,
+  });
+}
+
+/**
  * Starts the agent on `messages` and returns the UI message stream for the
- * client. The stream is teed: the client reads one branch, the other is read
- * inside `waitUntil` and stored (`saveRun`), so the reply is saved even if the
- * client disconnects, and both see the same chunks.
+ * client, with an approval card added for each write call awaiting approval
+ * (`withApprovalCards`). The stream is teed: the client reads one branch, the
+ * other is read inside `waitUntil` and stored (`saveRun`), so the reply is
+ * saved even if the client disconnects, and both see the same chunks.
  *
  * `leaseMessageId` is the message whose run lease this run holds; `replyId`
  * fixes the id of a new reply (a retry replaces the failed one).
@@ -178,14 +202,7 @@ export async function startChatRun({
   const admin = c.var.supabaseContext.supabaseAdmin;
   let stream: ReadableStream<UIMessageChunk>;
   try {
-    stream = await createAgentUIStream({
-      agent,
-      uiMessages: toModelHistory(messages),
-      originalMessages: messages,
-      generateMessageId:
-        replyId === undefined ? generateMessageId : () => replyId,
-      messageMetadata: usageMetadata,
-    });
+    stream = await agentStream(agent, messages, replyId);
   } catch (error) {
     // Nothing ran: give the lease back so a retry need not wait for it. A
     // failure here only delays the retry; the agent's error is what matters.
@@ -196,7 +213,10 @@ export async function startChatRun({
     throw error;
   }
 
-  const [toClient, toSave] = stream.tee();
+  const lang = cardLangOf(c.req.header(CARD_LANG_HEADER));
+  const [toClient, toSave] = withApprovalCards(stream, (calls) =>
+    buildApprovalCards(c, calls, lang),
+  ).tee();
   c.executionCtx.waitUntil(
     saveRun({
       admin,

@@ -1,3 +1,5 @@
+import { CARD_LABELS, CARD_VALUES } from "@/constants/approval-card";
+import { cardField } from "@/schemas/approval-card.schema";
 import { toolResult } from "@/schemas/tool-result.schema";
 import { z } from "zod";
 
@@ -100,12 +102,35 @@ export const updateExpenseSchema = z.object({
     .number()
     .int()
     .positive()
-    .describe("The expense record id to update."),
-  name: z.string().min(1).max(80).optional(),
-  amount: z.number().positive().optional(),
-  category: z.number().int().positive().optional(),
-  is_expense: z.boolean().optional(),
-  spend_date: isoDateTime.optional(),
+    .describe("The expense record id to update.")
+    .register(cardField, { label: CARD_LABELS.record, ref: "expense" }),
+  name: z
+    .string()
+    .min(1)
+    .max(80)
+    .register(cardField, { label: CARD_LABELS.name })
+    .optional(),
+  amount: z
+    .number()
+    .positive()
+    .register(cardField, { label: CARD_LABELS.amount, kind: "money" })
+    .optional(),
+  category: z
+    .number()
+    .int()
+    .positive()
+    .register(cardField, { label: CARD_LABELS.category, ref: "category" })
+    .optional(),
+  is_expense: z
+    .boolean()
+    .register(cardField, {
+      label: CARD_LABELS.type,
+      values: { true: CARD_VALUES.expense, false: CARD_VALUES.income },
+    })
+    .optional(),
+  spend_date: isoDateTime
+    .register(cardField, { label: CARD_LABELS.date, kind: "date" })
+    .optional(),
 });
 
 export const deleteExpenseSchema = z.object({
