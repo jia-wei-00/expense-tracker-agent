@@ -23,4 +23,14 @@ describe("chatSchema file limits", () => {
     const big = `data:image/png;base64,${btoa("a".repeat(MAX_DATA_URL_BYTES + 1))}`;
     expect(chatSchema.safeParse(body([file(big)])).success).toBe(false);
   });
+  it("data url of exactly 5 MB parses", () => {
+    const exact = `data:image/png;base64,${btoa("a".repeat(MAX_DATA_URL_BYTES))}`;
+    expect(chatSchema.safeParse(body([file(exact)])).success).toBe(true);
+  });
+  it("non-base64 data url fails", () => {
+    expect(chatSchema.safeParse(body([file("data:image/png,%89PNG")])).success).toBe(false);
+  });
+  it("base64 data url with a stray character fails", () => {
+    expect(chatSchema.safeParse(body([file("data:image/png;base64,AAAA%AA")])).success).toBe(false);
+  });
 });

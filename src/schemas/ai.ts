@@ -34,9 +34,13 @@ const userMessageSchema = z.object({
     .refine(
       (parts) =>
         parts.every(
-          (part) =>
-            part.type !== "file" ||
-            (dataUrlByteLength(part.url) ?? 0) <= MAX_DATA_URL_BYTES,
+          (part) => {
+            if (part.type !== "file" || !part.url.startsWith("data:"))
+              return true;
+            // Fail closed: only base64 data URLs have a measurable size.
+            const bytes = dataUrlByteLength(part.url);
+            return bytes !== null && bytes <= MAX_DATA_URL_BYTES;
+          },
         ),
       { message: "File too large" },
     ),
