@@ -34,6 +34,8 @@ export const createFakeDb = (tables: Record<string, TRow[]>) => {
         query.eq.push([column, value]);
         return builder;
       },
+      /** Rows come back in their canned order. */
+      order: () => builder,
       then: (resolve: (value: { data: TRow[]; error: null }) => void) => {
         resolve({ data: rows, error: null });
       },
