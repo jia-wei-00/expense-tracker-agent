@@ -27,6 +27,7 @@ export const lifecycleEventTypeSchema = z.enum([
   "BILLING_ISSUE",
   "SUBSCRIPTION_PAUSED",
   "SUBSCRIPTION_EXTENDED",
+  "NON_RENEWING_PURCHASE",
 ]);
 
 const eventBase = {

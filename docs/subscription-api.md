@@ -162,4 +162,8 @@ the window keeps the cloud copy; after it, the app re-uploads from the device.
   Events from a different `environment` than `REVENUECAT_ENVIRONMENT` are
   acknowledged and ignored. Duplicate and out-of-order deliveries are handled
   by the `apply_subscription_event` RPC.
+- Promotional grants (dashboard or RevenueCat) arrive as
+  `NON_RENEWING_PURCHASE` with `store: PROMOTIONAL` and are applied like a
+  purchase. Other non-renewing purchases are acked and ignored. Revoke and
+  expiry arrive as `CANCELLATION` or `EXPIRATION`.
 - Tier is derived from `event.entitlement_ids` (`pro` wins over `plus`).

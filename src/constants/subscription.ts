@@ -36,4 +36,5 @@ export const REVENUECAT_EVENT_FLAGS: Record<
   CANCELLATION: { willRenew: false, billingIssue: false },
   SUBSCRIPTION_PAUSED: { willRenew: false, billingIssue: false },
   EXPIRATION: { willRenew: false, billingIssue: false },
+  NON_RENEWING_PURCHASE: { willRenew: false, billingIssue: false },
 };

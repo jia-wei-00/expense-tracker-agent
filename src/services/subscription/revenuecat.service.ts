@@ -46,9 +46,28 @@ function resolveUserId(event: TLifecycleEvent): string | undefined {
     .find(isUuid);
 }
 
+/**
+ * Only promotional grants (store PROMOTIONAL) reach `user_profile`; any other
+ * non-renewing purchase is acked and ignored.
+ */
+export function isIgnoredPurchase(event: TRevenuecatEvent): boolean {
+  return (
+    event.type === "NON_RENEWING_PURCHASE" &&
+    !("store" in event && event.store === "PROMOTIONAL")
+  );
+}
+
 /** Subscription columns implied by one lifecycle event (see docs/subscription-api.md). */
-function patchFromEvent(event: TLifecycleEvent): TSubscriptionPatch {
+export function patchFromEvent(event: TLifecycleEvent): TSubscriptionPatch {
   const flags = REVENUECAT_EVENT_FLAGS[event.type];
+  if (
+    event.type === "NON_RENEWING_PURCHASE" &&
+    event.expiration_at_ms == null
+  ) {
+    console.warn(
+      JSON.stringify({ log: "rc_webhook_promo_no_expiry", id: event.id }),
+    );
+  }
   const tier = tierFromEntitlements(event.entitlement_ids);
   if (!tier) {
     // The product is not attached to a known entitlement: the stored tier is
@@ -182,6 +201,10 @@ export async function handleRevenuecatEvent(
 ): Promise<TWebhookOutcome> {
   const payload = toJson(event);
   console.log(payload);
+
+  // Before validation, so a store purchase never hits the "known type failed
+  // validation" throw below.
+  if (isIgnoredPurchase(event)) return "ignored_type";
 
   const lifecycle = lifecycleEventSchema.safeParse(event);
   if (lifecycle.success) {
