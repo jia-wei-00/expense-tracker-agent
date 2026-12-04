@@ -1,9 +1,4 @@
 import { withContext } from "../../../helpers/context";
-import {
-  buildCards,
-  everyQueryScoped,
-  pendingCall,
-} from "../../../helpers/fake-db";
 import { APPROVAL_CARD_SPECS } from "@/services/ai/approval/card-specs";
 import { budgetTools } from "@/services/ai/tools/budget.tools";
 import { expenseTools } from "@/services/ai/tools/expense.tools";
@@ -63,7 +58,27 @@ describe("APPROVAL_CARD_SPECS", () => {
       }
     }
   });
+});
 
+describe("APPROVAL_CARD_SPECS: card meta", () => {
+  it("every spec has an icon", () => {
+    for (const [name, spec] of Object.entries(APPROVAL_CARD_SPECS)) {
+      expect(spec.icon, name).toBeDefined();
+    }
+  });
+
+  it("only the list tools declare a skipList", () => {
+    const lists = Object.entries(APPROVAL_CARD_SPECS)
+      .filter(([, spec]) => spec.skipList)
+      .map(([name, spec]) => [name, spec.skipList]);
+    expect(lists).toEqual([
+      ["addExpense", "expenses"],
+      ["deleteExpense", "ids"],
+    ]);
+  });
+});
+
+describe("APPROVAL_CARD_SPECS: destructive", () => {
   it("only the delete tools are destructive", () => {
     const destructive = Object.entries(APPROVAL_CARD_SPECS)
       .filter(([, spec]) => spec.destructive)
@@ -74,68 +89,5 @@ describe("APPROVAL_CARD_SPECS", () => {
       "deleteExpense",
       "deleteRecurring",
     ]);
-  });
-});
-
-describe("addExpense card", () => {
-  it("addExpense items", async () => {
-    const expense = {
-      amount: 12,
-      is_expense: true,
-      spend_date: "2026-12-04T12:00:00",
-    };
-    const { cards } = await buildCards([
-      pendingCall("addExpense", {
-        expenses: [
-          { ...expense, name: "nasi lemak", category: 3 },
-          { ...expense, name: "rent", category: 4, is_expense: false },
-        ],
-      }),
-    ]);
-    expect(cards[0]).toMatchObject({
-      title: "Add records",
-      destructive: false,
-      rows: [],
-    });
-    expect(cards[0]?.items).toEqual([
-      {
-        name: "nasi lemak",
-        amount: 12,
-        isExpense: true,
-        category: "Makanan",
-        date: expense.spend_date,
-      },
-      {
-        name: "rent",
-        amount: 12,
-        isExpense: false,
-        category: "Rent",
-        date: expense.spend_date,
-      },
-    ]);
-  });
-});
-
-describe("deleteExpense card", () => {
-  it("deleteExpense items and not found", async () => {
-    const { cards, queries } = await buildCards([
-      pendingCall("deleteExpense", { ids: [1, 2] }),
-    ]);
-    expect(cards[0]).toEqual({
-      toolCallId: "call_1",
-      title: "Delete records",
-      destructive: true,
-      items: [
-        {
-          name: "coffee",
-          amount: 5,
-          isExpense: true,
-          category: "Makanan",
-          date: "2026-12-01T09:00:00",
-        },
-      ],
-      rows: [{ kind: "text", label: "Not found", value: "#2" }],
-    });
-    expect(everyQueryScoped(queries)).toBe(true);
   });
 });

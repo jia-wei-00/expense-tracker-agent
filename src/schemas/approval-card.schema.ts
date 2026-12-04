@@ -40,7 +40,17 @@ export const cardItemSchema = z.object({
   isExpense: z.boolean(),
   category: z.string().nullable(),
   date: z.string().nullable(),
+  /** Position in the stored call's list (`expenses` / `ids`). */
+  index: z.number().int().nonnegative().optional(),
 });
+
+export const cardIconSchema = z.enum([
+  "add",
+  "edit",
+  "delete",
+  "recurring",
+  "budget",
+]);
 
 export const approvalCardSchema = z.object({
   toolCallId: z.string(),
@@ -48,4 +58,9 @@ export const approvalCardSchema = z.object({
   destructive: z.boolean(),
   rows: z.array(cardRowSchema),
   items: z.array(cardItemSchema),
+  /** What the card is about, e.g. "2 records" or an item's name. */
+  subtitle: z.string().nullable().optional(),
+  icon: cardIconSchema.optional(),
+  /** Items may be left out one by one. */
+  skippable: z.boolean().optional(),
 });

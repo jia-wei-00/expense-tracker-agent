@@ -2,6 +2,7 @@ import { cardField } from "@/schemas/approval-card.schema";
 import type {
   TCardFieldMeta,
   TCardLang,
+  TCountPhrase,
   TLocalized,
 } from "@/types/approval-card";
 import { z } from "zod";
@@ -52,3 +53,14 @@ export const cardLangOf = (value: unknown): TCardLang => {
 
 export const localize = (text: TLocalized, lang: TCardLang): string =>
   text[lang];
+
+/** A count phrase in `lang`, e.g. "1 record" / "2 records". */
+export const countText = (
+  phrase: TCountPhrase,
+  count: number,
+  lang: TCardLang,
+): string =>
+  localize(count === 1 ? phrase.one : phrase.other, lang).replace(
+    "{n}",
+    String(count),
+  );

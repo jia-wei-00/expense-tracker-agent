@@ -29,6 +29,9 @@ describe("buildApprovalCards: rows", () => {
           { kind: "money", label: "Jumlah", value: 500 },
         ],
         items: [],
+        subtitle: "Bulanan",
+        icon: "budget",
+        skippable: false,
       },
     ]);
   });
@@ -99,6 +102,7 @@ describe("prepareCard", () => {
       schema: z.object({ note: z.string() }),
       title: { en: "Test", ms: "Test", zh: "Test" },
       destructive: false,
+      icon: "add",
     });
     const prepared = prepareCard(spec, pendingCall("test", { note: "x" }));
     const card = await withContext(createFakeDb({}).supabase, async (c) =>
@@ -124,6 +128,7 @@ describe("prepareCard: failures", () => {
       schema: z.object({ note: z.string() }),
       title: { en: "Test", ms: "Test", zh: "Test" },
       destructive: false,
+      icon: "add",
       refs: () => {
         throw new Error("boom");
       },
