@@ -23,7 +23,7 @@ The rules themselves live in `AGENTS.md` › **Code rules** and are enforced by 
 | Situation | Do this |
 |---|---|
 | KV read | Have `getOrSet` take a zod schema: `const parsed = schema.safeParse(await kv.get(key, "json"))`. A failed parse is a cache miss, so corrupt or outdated entries reload instead of crashing. |
-| Enum-like env var (`AI_PROVIDER`) | `export const providerSchema = z.enum(["gemini", "mercury", "nvidia", "groq"])`, `type TProvider = z.infer<typeof providerSchema>`, then `providerSchema.safeParse(env.AI_PROVIDER).data ?? "gemini"`. |
+| Enum-like env var (`AI_PROVIDER`) | `export const providerSchema = z.enum(["gemini", "qwen", "deepseek"])`, `type TProvider = z.infer<typeof providerSchema>`, then `providerSchema.safeParse(env.AI_PROVIDER).data ?? "gemini"`. |
 | Checking membership in a const list | Parse with the `z.enum` above, or `new Set<unknown>(LIST).has(value)`. Widening the set's type isn't a cast. |
 | Writing a `Json` column | `z.json().parse(JSON.parse(JSON.stringify(value)))`. The round-trip drops non-JSON values; the parse turns `any` into `Json`. |
 | Validation error message | `z.prettifyError(result.error)` gives a string. Don't `JSON.parse` the error message. |
@@ -69,4 +69,3 @@ These are what `typecheck` / `lint` report today (2026-10-18). Fix each one when
 
 ### Other lint findings
 - `src/services/ai/tools/expense.tools.ts:94` (`limit ?? 10`) and `:149` (`data?.[0]`): guards on values that can't be nullish.
-- `src/constants/model-config.ts:39`: Groq falls back to Google's base URL (copy-paste slip; unused today).

@@ -15,8 +15,8 @@ export const RUN_LEASE_MS = 3 * 60 * 1000;
  */
 export const RETRY_RERUN_WINDOW_MS = 15 * 60 * 1000;
 
-/** Most recent stored messages replayed to the model per turn. */
-export const CHAT_HISTORY_LIMIT = 40;
+/** Most recent stored messages loaded and replayed per turn. */
+export const CHAT_HISTORY_LIMIT = 15;
 
 /** Max model steps (LLM calls) per agent run before it is stopped. */
 export const AGENT_MAX_STEPS = 10;

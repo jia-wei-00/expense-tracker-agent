@@ -5,7 +5,7 @@ A Cloudflare Workers API (Hono + TypeScript) that powers an AI expense assistant
 - **Runtime:** Cloudflare Workers, with KV for caching
 - **Framework:** Hono
 - **AI:** Vercel AI SDK `ToolLoopAgent`, traced with Braintrust
-- **Models:** Groq (chat agent), Gemini (receipt scan). Mercury and NVIDIA are also supported in `src/utils/model.ts`.
+- **Models:** Qwen with DeepSeek and Gemini fallbacks (chat agent), Gemini (receipt scan).
 - **Data and auth:** Supabase (Postgres with RLS, JWT auth)
 
 ## Getting started
@@ -17,7 +17,7 @@ npm run deploy       # wrangler deploy --minify
 npm run cf-typegen   # regenerate worker-configuration.d.ts after editing wrangler.jsonc
 ```
 
-Secrets live in `.dev.vars` locally. They include the Supabase settings, `GROQ_API_KEY`, `GEMINI_API_KEY`, `BRAINTRUST_API_KEY` and an optional `CORS_ORIGIN`. The model names and base URLs can be overridden in `src/constants/model-config.ts`.
+Secrets live in `.dev.vars` locally. They include the Supabase settings, `QWEN_API_KEY`, `DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `BRAINTRUST_API_KEY` and an optional `CORS_ORIGIN`. The model names and base URLs can be overridden in `src/constants/model-config.ts`.
 
 Typecheck with `bunx --package typescript@5 tsc --noEmit`.
 
@@ -55,7 +55,7 @@ flowchart LR
 
     KV[("Cloudflare KV<br/>category cache")]
     SB[("Supabase Postgres<br/>chat_session, chat_message,<br/>expense, expense_category")]
-    LLM["LLM providers<br/>Groq / Gemini"]
+    LLM["LLM providers<br/>Qwen / DeepSeek / Gemini"]
     BT["Braintrust<br/>tracing"]
 
     Client -- "Bearer JWT" --> MW
@@ -117,7 +117,7 @@ sequenceDiagram
     participant W as Worker (Hono)
     participant DB as Supabase
     participant KV as KV cache
-    participant M as LLM (Groq)
+    participant M as LLM (Qwen)
 
     U->>C: "How much did I spend this month?"
     C->>W: POST /ai/chat {sessionId, message} + JWT

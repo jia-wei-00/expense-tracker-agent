@@ -3,18 +3,19 @@ import { toMalaysiaIsoString } from "@/utils/date";
 
 /**
  * The stored history as the model sees it; the client and `chat_message` keep
- * the original. The result must be identical on every request for the same
- * history, so a replayed conversation keeps hitting the prompt cache.
+ * the original.
  *
  * - Each user message starts with the time it was sent (its own `savedAt`),
  *   so the system prompt stays fixed and "today" resolves correctly.
- * - Stored reasoning is dropped: Anthropic rejects a replayed thinking block
- *   once anything before it changes, e.g. when the history window moves.
+ * - Leading non-user messages are dropped: the `CHAT_HISTORY_LIMIT` window can
+ *   start at an assistant reply, and a history must start with a user message.
  */
 export function toModelHistory(messages: TChatMessage[]): TChatMessage[] {
-  return messages.map((message) =>
+  const history = messages.map((message) =>
     message.role === "user" ? withSentAt(message) : message,
   );
+  const firstUser = history.findIndex(({ role }) => role === "user");
+  return firstUser === -1 ? history : history.slice(firstUser);
 }
 
 function withSentAt(message: TChatMessage): TChatMessage {

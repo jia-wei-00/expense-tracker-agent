@@ -28,9 +28,10 @@
   // Non-secret config. Secrets are set with `wrangler secret put` (prod) and
   // `.dev.vars` (local); `.dev.vars` also overrides these values locally.
   "vars": {
-    // Chat agent model: AI_PROVIDER, retried on AI_FALLBACK_PROVIDER when it fails.
-    "AI_PROVIDER": "anthropic",
-    "AI_FALLBACK_PROVIDER": "gemini",
+    // Chat agent model: AI_PROVIDER, retried in order on each AI_FALLBACK_PROVIDER
+    // entry (comma-separated) when every call before it fails.
+    "AI_PROVIDER": "qwen",
+    "AI_FALLBACK_PROVIDER": "deepseek,gemini",
     "SUPABASE_URL": "https://ydpvxgjfcftaipcpirph.supabase.co",
     "SUPABASE_JWKS_URL": "https://ydpvxgjfcftaipcpirph.supabase.co/auth/v1/.well-known/jwks.json",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_GY_OEyl69swkAQyWNFJwVg_1jW3vsSn",
@@ -38,18 +39,8 @@
     "REVENUECAT_ENVIRONMENT": "PRODUCTION",
     "GOOGLE_GENERATIVE_AI_MODEL": "gemini-3.5-flash-lite",
     "GOOGLE_GENERATIVE_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai/",
-    "MERCURY_BASE_URL": "https://api.inceptionlabs.ai/v1",
-    "MERCURY_MODEL": "mercury-2",
-    "NVIDIA_BASE_URL": "https://integrate.api.nvidia.com/v1",
-    "NVIDIA_MODEL": "nvidia/nemotron-3-ultra-550b-a55b",
-    "GROQ_MODEL": "qwen/qwen3.8-27b",
-    "ANTHROPIC_MODEL": "claude-haiku-5-5",
-    "EMBEDDING_MODEL": "gemini-embedding-2",
-    "FIREBASE_AUTH_DOMAIN": "portfoli-website-ab255.firebaseapp.com",
-    "FIREBASE_PROJECT_ID": "portfoli-website-ab255",
-    "FIREBASE_STORAGE_BUCKET": "portfoli-website-ab255.appspot.com",
-    "FIREBASE_MESSAGING_SENDER_ID": "716340810052",
-    "FIREBASE_APP_ID": "1:716340810052:web:66e59a75109531ba8e4711",
-    "TEAM_DOMAIN": "https://leongjw98.cloudflareaccess.com",
+    "QWEN_BASE_URL": "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1",
+    "QWEN_MODEL": "deepseek-v4.1-flash",
+    "DEEPSEEK_MODEL": "deepseek-flash",
   },
 }
