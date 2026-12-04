@@ -51,6 +51,9 @@ export const MAX_FILE_PARTS = 4;
 /** Max decoded size of one `data:` file part. */
 export const MAX_DATA_URL_BYTES = 5 * 1024 * 1024;
 
+/** Max indexes in one approval's `drop` (a write tool takes at most 50 records). */
+export const MAX_APPROVAL_DROPS = 50;
+
 /** Max request body for `POST /ai/chat` and `POST /ai/scan` (a few base64 images plus overhead). */
 export const MAX_AI_BODY_BYTES = 8 * 1024 * 1024;
 

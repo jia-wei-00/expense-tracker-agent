@@ -75,7 +75,11 @@ export const prepareCard = <S extends z.ZodObject>(
         toolCallId: call.toolCallId,
         title: localize(spec.title, ctx.lang),
         destructive: spec.destructive,
-        ...body,
+        rows: body.rows,
+        items: body.items,
+        subtitle: body.subtitle ?? spec.subtitle?.(input, ctx) ?? null,
+        icon: spec.icon,
+        skippable: spec.skipList !== undefined,
       };
     },
   };

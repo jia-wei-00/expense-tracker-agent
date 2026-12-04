@@ -1,5 +1,6 @@
 import { withContext } from "../../../helpers/context";
 import {
+  TABLES,
   buildCards,
   everyQueryScoped,
   pendingCall,
@@ -77,6 +78,18 @@ describe("APPROVAL_CARD_SPECS", () => {
   });
 });
 
+describe("APPROVAL_CARD_SPECS: skipList", () => {
+  it("only the list tools declare a skipList", () => {
+    const lists = Object.entries(APPROVAL_CARD_SPECS)
+      .filter(([, spec]) => spec.skipList)
+      .map(([name, spec]) => [name, spec.skipList]);
+    expect(lists).toEqual([
+      ["addExpense", "expenses"],
+      ["deleteExpense", "ids"],
+    ]);
+  });
+});
+
 describe("addExpense card", () => {
   it("addExpense items", async () => {
     const expense = {
@@ -96,6 +109,8 @@ describe("addExpense card", () => {
       title: "Add records",
       destructive: false,
       rows: [],
+      icon: "add",
+      subtitle: "2 records",
     });
     expect(cards[0]?.items).toEqual([
       {
@@ -104,6 +119,7 @@ describe("addExpense card", () => {
         isExpense: true,
         category: "Makanan",
         date: expense.spend_date,
+        index: 0,
       },
       {
         name: "rent",
@@ -111,6 +127,7 @@ describe("addExpense card", () => {
         isExpense: false,
         category: "Rent",
         date: expense.spend_date,
+        index: 1,
       },
     ]);
   });
@@ -125,6 +142,9 @@ describe("deleteExpense card", () => {
       toolCallId: "call_1",
       title: "Delete records",
       destructive: true,
+      subtitle: "1 record · can't be undone",
+      icon: "delete",
+      skippable: true,
       items: [
         {
           name: "coffee",
@@ -132,10 +152,39 @@ describe("deleteExpense card", () => {
           isExpense: true,
           category: "Makanan",
           date: "2026-12-01T09:00:00",
+          index: 0,
         },
       ],
       rows: [{ kind: "text", label: "Not found", value: "#2" }],
     });
     expect(everyQueryScoped(queries)).toBe(true);
+  });
+});
+
+describe("deleteExpense card: duplicates", () => {
+  it("delete items follow ids order, one per distinct found id", async () => {
+    const { cards } = await buildCards(
+      [pendingCall("deleteExpense", { ids: [5, 9, 5, 7] })],
+      "en",
+      {
+        ...TABLES,
+        expense: [5, 9].map((id) => ({
+          id,
+          name: `e${id}`,
+          amount: id,
+          is_expense: true,
+          spend_date: "2026-12-01T09:00:00",
+          expense_category: null,
+        })),
+      },
+    );
+    expect(cards[0]?.items.map(({ name, index }) => [name, index])).toEqual([
+      ["e5", 0],
+      ["e9", 1],
+    ]);
+    expect(cards[0]?.rows).toEqual([
+      { kind: "text", label: "Not found", value: "#7" },
+    ]);
+    expect(cards[0]?.subtitle).toBe("2 records · can't be undone");
   });
 });

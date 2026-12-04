@@ -63,6 +63,26 @@ pending call in the last assistant message must be answered in one request:
 { "sessionId": "uuid", "approvals": [{ "callId": "<part.toolCallId>", "approve": true }] }
 ```
 
+**Skip records.** An approved `addExpense` / `deleteExpense` call may leave
+records out with `drop`: the indexes (`items[].index` of its card) of the
+records not to write, into the stored list (`expenses` / `ids`).
+
+```json
+{ "sessionId": "uuid", "approvals": [{ "callId": "<part.toolCallId>", "approve": true, "drop": [1] }] }
+```
+
+`drop` is optional (send it only for a card with `skippable: true`): unique
+non-negative integers, at most 50, only with `approve: true`. It is `422` on
+any other tool, with an index outside the stored list, with duplicates, or when
+it covers every record (to skip them all, send `approve: false`). The stored
+input never changes: the drops are kept on the assistant message
+(`metadata.approvalDrops`, by `toolCallId`) and applied when the call runs.
+Dropping one copy of an id that `deleteExpense` lists twice skips every copy.
+A call that ran with records left out has `skipped` in its output: the skipped
+expense names for `addExpense`, the skipped ids for `deleteExpense`; `data`
+holds only the rows actually written / deleted. Outputs of calls approved whole
+have no `skipped`.
+
 The server executes approved calls with the **stored** arguments and streams the
 continuation of the same assistant message. A rejected call is stored as
 `state: "output-denied"`; sending a new message instead cancels the pending
@@ -106,7 +126,7 @@ first run may still be going (within 3 minutes of its start) is
 | 409 | No pending approval, unknown or already answered `callId`, reused message id, approval in progress; retry: `Nothing to retry`, `Reply still running` |
 | 410 | Approval older than 10 minutes — send a new message instead |
 | 413 | Request body over 8 MB |
-| 422 | Invalid body (including more than 4 files, or a `data:` file over 5 MB), `File URL not allowed` (an `https:` URL outside `${SUPABASE_URL}/storage/v1/object/public/`), or not every pending call was answered |
+| 422 | Invalid body (including more than 4 files, or a `data:` file over 5 MB), `File URL not allowed` (an `https:` URL outside `${SUPABASE_URL}/storage/v1/object/public/`), not every pending call was answered, or a `drop` that is not allowed (on a rejected call or another tool, an index out of range, duplicates, every record) |
 | 429 | Monthly AI limit reached; body carries `used`, `quota`, `period` |
 
 Each new `message` consumes one chat unit of the monthly limit; `approvals`
@@ -131,13 +151,19 @@ assistant message:
   data: {
     toolCallId: string,
     title: string,        // e.g. "Add records"; already in the user's language
+    subtitle?: string | null, // e.g. "2 records", the record's name, "Monthly"
+    icon?: "add" | "edit" | "delete" | "recurring" | "budget", // chip glyph
     destructive: boolean, // true for delete tools
+    skippable?: boolean,  // items may be left out one by one (`drop`)
     rows: (
       | { kind: "text"; label: string; value: string }
       | { kind: "money"; label: string; value: number }
       | { kind: "date"; label: string; value: string }
     )[],
-    items: { name: string; amount: number; isExpense: boolean; category: string | null; date: string | null }[],
+    items: {
+      name: string; amount: number; isExpense: boolean; category: string | null; date: string | null;
+      index?: number, // position in the stored list (`expenses` / `ids`): the value `drop` takes
+    }[],
   },
 }
 ```
@@ -146,6 +172,11 @@ assistant message:
 - `money` values are numbers; `date` values are ISO local datetimes
   (`YYYY-MM-DDTHH:mm:ss`).
 - `items` lists the records of `addExpense` / `deleteExpense`; it is empty for the other tools.
+  `deleteExpense` has one item per distinct id found, carrying the index of its
+  first occurrence; ids not found get no item (they are in the "Not found" row).
+- `subtitle`, `icon`, `skippable` and `items[].index` are optional: cards stored
+  before they existed have none of them (no subtitle, a generic glyph, no
+  per-row skip). Fall back to approving or rejecting such a card whole.
 - Match a card to its tool part by `id` = `toolCallId`. Show it only while that
   tool part is `approval-requested`: the card stays in the message after the
   call is answered.

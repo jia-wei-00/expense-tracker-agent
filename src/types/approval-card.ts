@@ -1,6 +1,7 @@
 import type {
   approvalCardSchema,
   cardFieldMetaSchema,
+  cardIconSchema,
   cardItemSchema,
   cardRowSchema,
   localizedSchema,
@@ -38,6 +39,8 @@ export type TCardRow = z.infer<typeof cardRowSchema>;
 /** One record in a multi-record add or delete. */
 export type TCardItem = z.infer<typeof cardItemSchema>;
 
+export type TCardIcon = z.infer<typeof cardIconSchema>;
+
 export type TApprovalCard = z.infer<typeof approvalCardSchema>;
 
 /** Ids a card needs resolved to names, per ref type. */
@@ -58,14 +61,22 @@ export type TCardContext = {
   userId: string;
 };
 
-/** The part of a card a spec's `build` override makes. */
-export type TCardBody = Pick<TApprovalCard, "rows" | "items">;
+/**
+ * The part of a card a spec's `build` override makes. Its `subtitle`, when
+ * set, wins over the spec's (for a subtitle that depends on what was found).
+ */
+export type TCardBody = Pick<TApprovalCard, "rows" | "items" | "subtitle">;
 
 /** How one write tool's call becomes a card. */
 export type TCardSpec<S extends z.ZodObject> = {
   schema: S;
   title: TLocalized;
   destructive: boolean;
+  icon: TCardIcon;
+  /** Second line of the card; `null` for none. */
+  subtitle?: (input: z.output<S>, ctx: TCardContext) => string | null;
+  /** The input field holding the list whose records may be skipped. */
+  skipList?: "expenses" | "ids";
   /** Ids to resolve besides the fields registered with a `ref`. */
   refs?: (input: z.output<S>) => TCardRefIds;
   /** Replaces the generic one-row-per-field build. */

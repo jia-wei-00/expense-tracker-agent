@@ -1,4 +1,8 @@
-import { MAX_DATA_URL_BYTES, MAX_FILE_PARTS } from "@/constants/ai";
+import {
+  MAX_APPROVAL_DROPS,
+  MAX_DATA_URL_BYTES,
+  MAX_FILE_PARTS,
+} from "@/constants/ai";
 import { addExpenseSchema } from "@/schemas/expense";
 import { dataUrlByteLength } from "@/utils/file-url";
 import { z } from "zod";
@@ -48,11 +52,16 @@ const userMessageSchema = z.object({
     ),
 });
 
+/** Positions in a stored call's list (`expenses` / `ids`). */
+const recordIndexesSchema = z.array(z.number().int().nonnegative());
+
 const approvalsSchema = z
   .array(
     z.object({
       callId: z.string().min(1),
       approve: z.boolean(),
+      /** Records left out of an approved call; checked in `approvalDropsFor`. */
+      drop: recordIndexesSchema.max(MAX_APPROVAL_DROPS).optional(),
     }),
   )
   .min(1);
@@ -75,6 +84,8 @@ export const chatMetadataSchema = z.object({
   error: z.boolean().optional(),
   /** When the run on this message started; the run lease (`RUN_LEASE_MS`). */
   runStartedAt: z.iso.datetime().optional(),
+  /** Records the user left out of approved calls, by tool call id. */
+  approvalDrops: z.record(z.string(), recordIndexesSchema).optional(),
   /** Token usage of the assistant turn, attached on `finish`. */
   usage: z
     .object({

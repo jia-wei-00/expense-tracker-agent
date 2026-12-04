@@ -64,4 +64,12 @@ export const CARD_VALUES = {
   yes: { en: "Yes", ms: "Ya", zh: "是" },
   no: { en: "No", ms: "Tidak", zh: "否" },
   overall: { en: "Overall", ms: "Keseluruhan", zh: "总体" },
+  monthly: { en: "Monthly", ms: "Bulanan", zh: "每月" },
+  record: { en: "record", ms: "rekod", zh: "条记录" },
+  records: { en: "records", ms: "rekod", zh: "条记录" },
+  cantUndo: {
+    en: "can't be undone",
+    ms: "tidak boleh dibuat asal",
+    zh: "无法撤销",
+  },
 } satisfies Record<string, TLocalized>;

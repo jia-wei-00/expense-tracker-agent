@@ -62,6 +62,36 @@ describe("approvalCardSchema", () => {
   });
 });
 
+describe("approvalCardSchema: new fields", () => {
+  const old = {
+    toolCallId: "call_1",
+    title: "Add records",
+    destructive: false,
+    rows: [],
+    items: [
+      { name: "a", amount: 1, isExpense: true, category: null, date: null },
+    ],
+  };
+
+  it("old card without new fields still parses", () => {
+    expect(approvalCardSchema.safeParse(old).success).toBe(true);
+  });
+
+  it("new fields parse and a bad icon is rejected", () => {
+    const next = {
+      ...old,
+      subtitle: null,
+      icon: "budget",
+      skippable: true,
+      items: old.items.map((item) => ({ ...item, index: 0 })),
+    };
+    expect(approvalCardSchema.safeParse(next).success).toBe(true);
+    expect(
+      approvalCardSchema.safeParse({ ...next, icon: "star" }).success,
+    ).toBe(false);
+  });
+});
+
 describe("card field labels", () => {
   it("card labels never appear in the tool JSON schema", () => {
     for (const schema of writeSchemas) {

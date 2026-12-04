@@ -45,6 +45,24 @@ describe("chatSchema retry", () => {
   });
 });
 
+describe("chatSchema approval drop", () => {
+  const approve = (drop?: unknown) => ({
+    sessionId: crypto.randomUUID(),
+    approvals: [{ callId: "call-1", approve: true, drop }],
+  });
+
+  it("optional drop of up to 50 indexes parses and is kept", () => {
+    expect(chatSchema.safeParse(approve()).success).toBe(true);
+    const body = approve(Array.from({ length: 50 }, (_, i) => i));
+    expect(chatSchema.parse(body)).toEqual(body);
+  });
+  it("more than 50, negative or fractional indexes fail", () => {
+    expect(chatSchema.safeParse(approve(Array.from({ length: 51 }, (_, i) => i))).success).toBe(false);
+    expect(chatSchema.safeParse(approve([-1])).success).toBe(false);
+    expect(chatSchema.safeParse(approve([1.5])).success).toBe(false);
+  });
+});
+
 describe("scanSchema file limits", () => {
   const scan = (url: string) => ({ url, mediaType: "image/jpeg" });
 

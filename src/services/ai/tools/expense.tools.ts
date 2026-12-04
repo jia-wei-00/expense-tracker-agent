@@ -18,6 +18,7 @@ import {
 } from "@/schemas/expense";
 import type { TContext } from "@/types/common";
 import type { TablesUpdate } from "@/types/database";
+import { splitDropped, splitDroppedIds } from "@/utils/approval-drop";
 import { toMessage, toModelOutput } from "@/utils/tool-output";
 import { tool } from "ai";
 
@@ -163,7 +164,15 @@ export const expenseTools = (c: TContext) => {
       outputSchema: addExpenseOutputSchema,
       toModelOutput,
       needsApproval: true,
-      execute: async ({ expenses }) => {
+      execute: async ({ expenses: stored }, { toolCallId }) => {
+        // Leave out the records the user dropped when approving.
+        const { kept: expenses, skipped } = splitDropped(
+          stored,
+          c.var.approvalDrops?.[toolCallId] ?? [],
+        );
+        const skippedNames =
+          skipped.length > 0 ? { skipped: skipped.map(({ name }) => name) } : {};
+
         // One bulk insert: PostgREST writes the whole batch or none of it.
         const { data, error } = await supabase
           .from("expense")
@@ -171,7 +180,7 @@ export const expenseTools = (c: TContext) => {
           .select("id, name, amount, spend_date, is_expense, category");
 
         if (error) return { ok: false, error: error.message };
-        return { ok: true, data };
+        return { ok: true, data, ...skippedNames };
       },
     }),
 
@@ -225,7 +234,15 @@ export const expenseTools = (c: TContext) => {
       outputSchema: deleteExpenseOutputSchema,
       toModelOutput,
       needsApproval: true,
-      execute: async ({ ids }) => {
+      execute: async ({ ids: stored }, { toolCallId }) => {
+        // Leave out the ids the user dropped (every copy of a duplicated id).
+        const { kept: ids, skipped } = splitDroppedIds(
+          stored,
+          c.var.approvalDrops?.[toolCallId] ?? [],
+        );
+        const skippedIds = skipped.length > 0 ? { skipped } : {};
+        if (ids.length === 0) return { ok: true, data: [], ...skippedIds };
+
         const { data, error } = await supabase
           .from("expense")
           .delete()
@@ -239,6 +256,7 @@ export const expenseTools = (c: TContext) => {
           return {
             ok: false,
             error: `No expenses found with ids ${ids.join(", ")}`,
+            ...skippedIds,
           };
         }
         return {
@@ -247,6 +265,7 @@ export const expenseTools = (c: TContext) => {
           ...(missing.length > 0 && {
             error: `Not found: ${missing.join(", ")}`,
           }),
+          ...skippedIds,
         };
       },
     }),

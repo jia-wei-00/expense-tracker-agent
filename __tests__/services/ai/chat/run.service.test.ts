@@ -153,3 +153,33 @@ describe("readReply with a checkpoint", () => {
     ]);
   });
 });
+
+describe("approval drops across a continuation", () => {
+  it("approvalDrops survive the continuation save", async () => {
+    const before: TChatMessage = {
+      ...assistantWith([approved]),
+      metadata: { approvalDrops: { "call-1": [1] } },
+    };
+    const { saved, save } = recorder();
+
+    const { reply } = await readReply({
+      message: before,
+      onSnapshot: saveOnceRun(before, save),
+      stream: streamOf([
+        { type: "start", messageId: "msg-a" },
+        {
+          type: "tool-output-available",
+          toolCallId: "call-1",
+          output: { ok: true, data: [{ id: 7 }] },
+        },
+        { type: "finish", messageMetadata: { usage: { totalTokens: 3 } } },
+      ]),
+    });
+
+    expect(saved[0]?.metadata?.approvalDrops).toEqual({ "call-1": [1] });
+    expect(reply?.metadata).toMatchObject({
+      approvalDrops: { "call-1": [1] },
+      usage: { totalTokens: 3 },
+    });
+  });
+});

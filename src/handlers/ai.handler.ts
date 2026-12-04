@@ -88,6 +88,9 @@ export async function aiChat(c: TValidContext<TAiChat>) {
             agent.tools,
           )
         : await prepareTurnRun(c, userClaims.id, body, agent);
+    // The approved calls this run executes leave out the records the user
+    // dropped; only an assistant message (the one continued) carries them.
+    c.set("approvalDrops", run.messages.at(-1)?.metadata?.approvalDrops);
 
     const stream = await startChatRun({
       c,

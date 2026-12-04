@@ -193,8 +193,14 @@ export const getExpenseOutputSchema = toolResult(expenseWithCategorySchema);
 
 export const getExpenseSummaryOutputSchema = toolResult(expenseSummarySchema);
 
-export const addExpenseOutputSchema = toolResult(z.array(expenseRecordSchema));
+/** `skipped`: names of the expenses the user left out (only when some were). */
+export const addExpenseOutputSchema = toolResult(
+  z.array(expenseRecordSchema),
+).extend({ skipped: z.array(z.string()).optional() });
 
 export const updateExpenseOutputSchema = toolResult(expenseRecordSchema);
 
-export const deleteExpenseOutputSchema = toolResult(z.array(deletedRecordSchema));
+/** `skipped`: ids the user left out (only when some were). */
+export const deleteExpenseOutputSchema = toolResult(
+  z.array(deletedRecordSchema),
+).extend({ skipped: z.array(z.number().int()).optional() });
