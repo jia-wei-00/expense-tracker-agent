@@ -63,7 +63,7 @@ All four new fields are optional on read (old stored cards still validate and re
 | setBudget | budget | "Monthly" | false |
 | deleteBudget | delete | the budget's category or "Overall" | false |
 
-The card spec gains optional `icon`, `subtitle(input, ctx)` and `skipList` (the input field holding the list: `expenses` / `ids`). The coverage test also asserts every spec has an `icon`.
+The card spec gains optional `icon`, `subtitle(input, ctx)` and `skipList` (the input field holding the list: `expenses` / `ids`). `icon` is required on the spec type, so the compiler checks every spec has one.
 
 ### Skip contract
 
@@ -73,7 +73,7 @@ The card spec gains optional `icon`, `subtitle(input, ctx)` and `skipList` (the 
 
 Stored: the accepted drops go into the assistant message's metadata, `metadata.approvalDrops: { [toolCallId]: number[] }`, written in the same conditional update that records the approval (single-use as today; the update's `contains` match on the pending parts is unchanged). `chatMetadataSchema` gains it (optional). It survives the run: a continuation reads its stored message as the base of the reply and the final save spreads `reply.metadata`, so the drops stay on the message for a retry (a test pins this). Drops only matter on the paths that run approved calls (the approval continuation and a retry's "continue" plan); the "replace" plan only runs when no approved call is waiting.
 
-Run time: the tools read drops through a per-request lookup, `c.var.approvalDrops` (a `ReadonlyMap<toolCallId, number[]>`, empty by default), which `prepareTurn` (approvals) and `prepareRetry` (continue plan) set from the stored assistant message's `metadata.approvalDrops` before `startChatRun`. `addExpense` / `deleteExpense` filter their stored list by it, run the rest, and return `{ ok, data, skipped }`: `data` holds only the rows actually written / deleted (the existing "Not found" error text is unchanged); `skipped` is the skipped expense names for `addExpense`, the skipped ids for `deleteExpense`. `skipped` is a new optional field on those two tools' output schemas (old stored outputs still validate; no migration) and reaches the model through `toModelOutput` (the whole sorted-key envelope). The prompt gets no new rule.
+Run time: the tools read drops through a per-request lookup, `c.var.approvalDrops` (the stored `metadata.approvalDrops` record, unset by default), which the chat handler sets from the last stored message after `prepareTurn` (approvals) / `prepareRetry` (continue plan) and before `startChatRun`; a tool reads `c.var.approvalDrops?.[toolCallId] ?? []`. `addExpense` / `deleteExpense` filter their stored list by it, run the rest, and return `{ ok, data, skipped }`: `data` holds only the rows actually written / deleted (the existing "Not found" error text is unchanged); `skipped` is the skipped expense names for `addExpense`, the skipped ids for `deleteExpense`. `skipped` is a new optional field on those two tools' output schemas (old stored outputs still validate; no migration) and reaches the model through `toModelOutput` (the whole sorted-key envelope). The prompt gets no new rule.
 
 ### App
 
