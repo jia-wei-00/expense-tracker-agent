@@ -78,7 +78,7 @@ Run time: the tools read drops through a per-request lookup, `c.var.approvalDrop
 ### App
 
 - `ApprovalCard` parses `subtitle`, `icon`, `skippable` and `items[].index` (all optional).
-- `PendingApproval` keeps a per-approval set of dropped indexes (UI state in the ViewModel, cleared when the approvals change). Confirm answers every pending approval in one request: `approve: true` with `drop` for an approval with skipped rows, `approve: false` for one whose rows are all skipped, `approve: true` for the rest.
+- `PendingApproval` keeps a per-approval set of dropped indexes (UI state in the ViewModel keyed by the unique approval id, kept through Confirm and a failed request, cleared when the chat session changes). Confirm answers every pending approval in one request: `approve: true` with `drop` for an approval with skipped rows, `approve: false` for one whose rows are all skipped, `approve: true` for the rest.
 - Button labels: one change with items → "Confirm K record(s)", K = kept rows; several changes → "Confirm N", N = changes not fully skipped; nothing left to approve → "Nothing to save", disabled; otherwise "Confirm".
 - Tile: header row (chip by `icon`, title, subtitle, header ×), rows as a two-column table with dividers (money value bold), items as transaction rows with per-row × / Undo when `skippable`, total row for items (all expenses → "Total spent", all income → "Total income", mixed → no total), destructive styling. Exact look: the mockups.
 - Panel: header "Review N change(s) · Nothing saved yet"; buttons as in Goals; height = the space actually available above the keyboard (not a fraction of the screen), scroll starts at the top, buttons outside the scroll.
