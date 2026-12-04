@@ -36,6 +36,8 @@ export const createFakeDb = (tables: Record<string, TRow[]>) => {
       },
       /** Rows come back in their canned order. */
       order: () => builder,
+      /** The canned rows are already the window. */
+      limit: () => builder,
       then: (resolve: (value: { data: TRow[]; error: null }) => void) => {
         resolve({ data: rows, error: null });
       },
