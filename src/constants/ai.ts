@@ -18,6 +18,16 @@ export const RETRY_RERUN_WINDOW_MS = 15 * 60 * 1000;
 /** Most recent stored messages replayed to the model per turn. */
 export const CHAT_HISTORY_LIMIT = 40;
 
+/**
+ * Estimated tokens of replayed history per model request. With the system
+ * prompt and tool definitions (~6-7k) a request stays in Qwen's <=32k input
+ * price tier.
+ */
+export const CHAT_HISTORY_TOKEN_BUDGET = 20_000;
+
+/** Estimated tokens of one file part (an image), whatever its URL length. */
+export const FILE_PART_TOKENS = 1_500;
+
 /** Max model steps (LLM calls) per agent run before it is stopped. */
 export const AGENT_MAX_STEPS = 10;
 
