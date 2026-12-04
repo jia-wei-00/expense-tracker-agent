@@ -30,8 +30,8 @@
   "vars": {
     // Chat agent model: AI_PROVIDER, retried in order on each AI_FALLBACK_PROVIDER
     // entry (comma-separated) when every call before it fails.
-    "AI_PROVIDER": "qwen",
-    "AI_FALLBACK_PROVIDER": "deepseek,gemini",
+    "AI_PROVIDER": "deepseek",
+    "AI_FALLBACK_PROVIDER": "qwen,gemini",
     "SUPABASE_URL": "https://ydpvxgjfcftaipcpirph.supabase.co",
     "SUPABASE_JWKS_URL": "https://ydpvxgjfcftaipcpirph.supabase.co/auth/v1/.well-known/jwks.json",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_GY_OEyl69swkAQyWNFJwVg_1jW3vsSn",
