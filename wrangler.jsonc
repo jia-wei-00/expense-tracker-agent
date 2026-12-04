@@ -29,7 +29,7 @@
   // `.dev.vars` (local); `.dev.vars` also overrides these values locally.
   "vars": {
     // Chat agent model: AI_PROVIDER, retried on AI_FALLBACK_PROVIDER when it fails.
-    "AI_PROVIDER": "anthropic",
+    "AI_PROVIDER": "qwen",
     "AI_FALLBACK_PROVIDER": "gemini",
     "SUPABASE_URL": "https://ydpvxgjfcftaipcpirph.supabase.co",
     "SUPABASE_JWKS_URL": "https://ydpvxgjfcftaipcpirph.supabase.co/auth/v1/.well-known/jwks.json",
@@ -43,7 +43,8 @@
     "NVIDIA_BASE_URL": "https://integrate.api.nvidia.com/v1",
     "NVIDIA_MODEL": "nvidia/nemotron-3-ultra-550b-a55b",
     "GROQ_MODEL": "qwen/qwen3.8-27b",
-    "ANTHROPIC_MODEL": "claude-haiku-5-5",
+    "QWEN_BASE_URL": "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1",
+    "QWEN_MODEL": "qwen3.7-flash",
     "EMBEDDING_MODEL": "gemini-embedding-2",
     "FIREBASE_AUTH_DOMAIN": "portfoli-website-ab255.firebaseapp.com",
     "FIREBASE_PROJECT_ID": "portfoli-website-ab255",

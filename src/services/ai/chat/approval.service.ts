@@ -133,8 +133,8 @@ function assertDecisions(
  * A pending call after the user's decision. A rejection is stored as
  * `output-denied` right away: the SDK then renders it the same way during this
  * run as on every replay from `chat_message` (an `approval-responded` denial
- * renders differently once reloaded, which invalidates Anthropic's thinking
- * blocks that follow it).
+ * renders differently once reloaded, which changes the prompt prefix and
+ * misses the provider's prompt cache from that point on).
  */
 function decidedPart(part: TPendingToolPart, approved: boolean): TToolPart {
   return approved

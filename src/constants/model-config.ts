@@ -41,11 +41,9 @@ export const getGroqConfig = (env: TAppBindings) => ({
   model: env.GROQ_MODEL || "qwen/qwen3.8-27b",
 });
 
-// ANTHROPIC
-export const getAnthropicConfig = (env: TAppBindings) => ({
-  apiKey: env.ANTHROPIC_API_KEY,
-  baseURL:
-    env.GOOGLE_GENERATIVE_BASE_URL ||
-    "https://generativelanguage.googleapis.com/v1beta/openai/",
-  model: env.ANTHROPIC_MODEL || "anthropic/claude-sonnet-5.5",
+// QWEN: base URL and model always come from the wrangler.jsonc vars.
+export const getQwenConfig = (env: TAppBindings) => ({
+  apiKey: env.QWEN_API_KEY,
+  baseURL: env.QWEN_BASE_URL,
+  model: env.QWEN_MODEL,
 });

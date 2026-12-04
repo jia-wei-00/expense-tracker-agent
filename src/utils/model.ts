@@ -1,9 +1,9 @@
 import {
-  getAnthropicConfig,
   getGeminiConfig,
   getGroqConfig,
   getMercuryConfig,
   getNvidiaConfig,
+  getQwenConfig,
 } from "@/constants/model-config";
 import type {
   TBuildModel,
@@ -17,14 +17,13 @@ import { createGoogle } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { wrapLanguageModel } from "ai";
-import { createAnthropic } from "@ai-sdk/anthropic";
 
 const PROVIDERS = [
   "gemini",
   "mercury",
   "nvidia",
   "groq",
-  "anthropic",
+  "qwen",
 ] as const satisfies readonly TProvider[];
 
 const isProvider = (value: TProvider): value is TProvider =>
@@ -70,9 +69,8 @@ const buildModel = ({ provider, env }: TBuildModel): TLanguageModel => {
     case "groq":
       const { apiKey: groqKey, model: groqModel } = getGroqConfig(env);
       return createGroq({ apiKey: groqKey })(groqModel);
-    case "anthropic":
-      const { apiKey: antKey, model: antModel } = getAnthropicConfig(env);
-      return createAnthropic({ apiKey: antKey })(antModel);
+    case "qwen":
+      return buildOpenAICompatible({ name: "qwen", env });
     case "gemini":
     default:
       const { apiKey, model } = getGeminiConfig(env);
@@ -80,13 +78,23 @@ const buildModel = ({ provider, env }: TBuildModel): TLanguageModel => {
   }
 };
 
+const OPENAI_COMPATIBLE_CONFIGS = {
+  mercury: getMercuryConfig,
+  nvidia: getNvidiaConfig,
+  qwen: getQwenConfig,
+};
+
 const buildOpenAICompatible = ({ name, env }: TBuildOpenAICompatible) => {
-  const { apiKey, baseURL, model } =
-    name === "mercury" ? getMercuryConfig(env) : getNvidiaConfig(env);
+  const { apiKey, baseURL, model } = OPENAI_COMPATIBLE_CONFIGS[name](env);
   return createOpenAICompatible({
     name,
     baseURL,
     headers: { Authorization: `Bearer ${apiKey}` },
+    // Qwen 3.x thinks by default; turn it off on every request.
+    transformRequestBody:
+      name === "qwen"
+        ? (body) => ({ ...body, enable_thinking: false })
+        : undefined,
   }).chatModel(model);
 };
 

@@ -8,8 +8,6 @@ import { toMalaysiaIsoString } from "@/utils/date";
  *
  * - Each user message starts with the time it was sent (its own `savedAt`),
  *   so the system prompt stays fixed and "today" resolves correctly.
- * - Stored reasoning is dropped: Anthropic rejects a replayed thinking block
- *   once anything before it changes, e.g. when the history window moves.
  */
 export function toModelHistory(messages: TChatMessage[]): TChatMessage[] {
   return messages.map((message) =>
