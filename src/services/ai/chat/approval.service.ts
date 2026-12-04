@@ -1,5 +1,9 @@
 import { PENDING_TTL_MS, REJECTED_REASON } from "@/constants/ai";
 import { HTTP_STATUS } from "@/constants/error";
+import {
+  approvalDropsFor,
+  withApprovalDrops,
+} from "@/services/ai/chat/approval-drop.service";
 import { ChatError } from "@/services/ai/chat/chat.error";
 import {
   leaseClaimable,
@@ -157,7 +161,9 @@ function decidedPart(part: TPendingToolPart, approved: boolean): TToolPart {
 /**
  * Applies the user's approve/reject decisions to the pending tool calls of the
  * last assistant message. Tool inputs come from the stored message; the client
- * only supplies call ids and booleans. Every pending call must be answered.
+ * only supplies call ids, booleans and the indexes of records to leave out
+ * (`drop`, stored in `metadata.approvalDrops`). Every pending call must be
+ * answered.
  */
 export async function applyApprovals(
   admin: TSupabaseAdminClient,
@@ -181,9 +187,15 @@ export async function applyApprovals(
     throw new ChatError(HTTP_STATUS.GONE, "Approval expired");
   }
 
+  const drops = approvalDropsFor(pending, approvals);
+
   // Every pending call has a decision (checked above); a miss would deny.
-  const decided = resolvedMessage(last, (part) =>
-    decidedPart(part, decisions.get(part.toolCallId) === true),
+  // The drops go into the same write, so they are recorded with the approval.
+  const decided = withApprovalDrops(
+    resolvedMessage(last, (part) =>
+      decidedPart(part, decisions.get(part.toolCallId) === true),
+    ),
+    drops,
   );
   // The same write takes the run lease, so the continuation that runs the
   // approved calls is the only run on this message until it ends.
@@ -198,6 +210,16 @@ export async function applyApprovals(
     throw new ChatError(HTTP_STATUS.CONFLICT, "Approval already answered");
   }
   return [...messages.slice(0, -1), updated];
+}
+
+/**
+ * The records the user left out of the approved calls of `message`
+ * (`metadata.approvalDrops`), by tool call id; empty when it has none.
+ */
+export function approvalDropsOf(
+  message: TChatMessage | undefined,
+): ReadonlyMap<string, number[]> {
+  return new Map(Object.entries(message?.metadata?.approvalDrops ?? {}));
 }
 
 /**

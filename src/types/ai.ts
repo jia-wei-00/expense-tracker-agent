@@ -18,6 +18,8 @@ export type TScanExpense = TScanResult["expenses"][number];
 export type TApproval = Extract<TAiChat, { approvals: unknown }>["approvals"][number];
 
 export type TChatMessageMetadata = z.infer<typeof chatMetadataSchema>;
+/** `metadata.approvalDrops`: dropped list indexes by tool call id. */
+export type TApprovalDrops = NonNullable<TChatMessageMetadata["approvalDrops"]>;
 
 /** Tools of the chat agent; stored tool parts are validated against these. */
 export type TChatTools = ReturnType<typeof chatAgent>["tools"];

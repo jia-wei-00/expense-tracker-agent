@@ -1,4 +1,7 @@
-import { APPROVAL_CARD_SPECS } from "@/services/ai/approval/card-specs";
+import {
+  APPROVAL_CARD_SPECS,
+  isWriteTool,
+} from "@/services/ai/approval/card-specs";
 import {
   fieldRefIds,
   genericRows,
@@ -18,9 +21,6 @@ import type {
 import type { TContext } from "@/types/common";
 import { localize } from "@/utils/card-field";
 import type { z } from "zod";
-
-const isWriteTool = (name: string): name is TWriteToolName =>
-  Object.hasOwn(APPROVAL_CARD_SPECS, name);
 
 /** Every ref id of a step, deduplicated, one list per ref type. */
 const mergeIds = (all: TCardRefIds[]): Record<TCardRef, number[]> => {

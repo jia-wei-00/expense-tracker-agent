@@ -22,6 +22,7 @@ import type {
   TCardContext,
   TCardSpec,
   TCardSpecs,
+  TWriteToolName,
 } from "@/types/approval-card";
 import { countText, localize } from "@/utils/card-field";
 import type { z } from "zod";
@@ -167,3 +168,7 @@ export const APPROVAL_CARD_SPECS: TCardSpecs = {
     subtitle: ({ id }, ctx) => refName(ctx, "budget", id),
   }),
 };
+
+/** True when `name` is a write tool's key (one with a card spec). */
+export const isWriteTool = (name: string): name is TWriteToolName =>
+  Object.hasOwn(APPROVAL_CARD_SPECS, name);
