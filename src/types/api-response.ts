@@ -7,7 +7,8 @@ export type TApiSuccessResponse<T> = {
 };
 
 export type TSuccessOptions<T> = {
-  status?: ContentfulStatusCode;
+  /** 204 is a valid success but has no body, so it is not contentful. */
+  status?: ContentfulStatusCode | 204;
   message?: string;
   data?: T;
 };
