@@ -41,6 +41,12 @@ export const getGroqConfig = (env: TAppBindings) => ({
   model: env.GROQ_MODEL || "qwen/qwen3.8-27b",
 });
 
+// DEEPSEEK: the model always comes from the wrangler.jsonc vars.
+export const getDeepSeekConfig = (env: TAppBindings) => ({
+  apiKey: env.DEEPSEEK_API_KEY,
+  model: env.DEEPSEEK_MODEL,
+});
+
 // QWEN: base URL and model always come from the wrangler.jsonc vars.
 export const getQwenConfig = (env: TAppBindings) => ({
   apiKey: env.QWEN_API_KEY,

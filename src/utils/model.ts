@@ -1,10 +1,12 @@
 import {
+  getDeepSeekConfig,
   getGeminiConfig,
   getGroqConfig,
   getMercuryConfig,
   getNvidiaConfig,
   getQwenConfig,
 } from "@/constants/model-config";
+import type { TAppBindings } from "@/types/common";
 import type {
   TBuildModel,
   TBuildOpenAICompatible,
@@ -13,10 +15,11 @@ import type {
   TSwitchProvider,
   TWithFallback,
 } from "@/types/utils/model";
+import { createDeepSeek } from "@ai-sdk/deepseek";
 import { createGoogle } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { wrapLanguageModel } from "ai";
+import { defaultSettingsMiddleware, wrapLanguageModel } from "ai";
 
 const PROVIDERS = [
   "gemini",
@@ -24,15 +27,18 @@ const PROVIDERS = [
   "nvidia",
   "groq",
   "qwen",
+  "deepseek",
 ] as const satisfies readonly TProvider[];
 
-const isProvider = (value: TProvider): value is TProvider =>
-  PROVIDERS.includes(value);
+const isProvider = (value: string): value is TProvider =>
+  PROVIDERS.some((provider) => provider === value);
 
 /**
- * Returns the language model for `provider`, retried on `fallback` when the
- * primary call fails. Without an explicit `provider`, both come from the
- * `AI_PROVIDER` / `AI_FALLBACK_PROVIDER` vars (default: Gemini, no fallback).
+ * Returns the language model for `provider`, retried on each fallback in
+ * order when every call before it fails. Without an explicit `provider`, they
+ * come from the `AI_PROVIDER` var and the comma-separated
+ * `AI_FALLBACK_PROVIDER` list (unknown names are ignored; default: Gemini, no
+ * fallback).
  */
 export const getModel = (props: TSwitchProvider) => {
   const {
@@ -43,21 +49,26 @@ export const getModel = (props: TSwitchProvider) => {
 
   const primary =
     provider ?? (isProvider(env.AI_PROVIDER) ? env.AI_PROVIDER : "gemini");
-  const secondary = provider
+  const listed = provider
     ? fallback
-    : isProvider(env.AI_FALLBACK_PROVIDER)
-      ? env.AI_FALLBACK_PROVIDER
-      : undefined;
+      ? [fallback]
+      : []
+    : env.AI_FALLBACK_PROVIDER.split(",")
+        .map((name) => name.trim())
+        .filter(isProvider);
 
-  const model = buildModel({ provider: primary, env });
-  if (!secondary || secondary === primary) return model;
-
-  return withFallback({
-    model,
-    fallback: buildModel({ provider: secondary, env }),
-    from: primary,
-    to: secondary,
-  });
+  let model = buildModel({ provider: primary, env });
+  let from = primary;
+  for (const to of listed.filter((name) => name !== primary)) {
+    model = withFallback({
+      model,
+      fallback: buildModel({ provider: to, env }),
+      from,
+      to,
+    });
+    from = to;
+  }
+  return model;
 };
 
 const buildModel = ({ provider, env }: TBuildModel): TLanguageModel => {
@@ -71,6 +82,8 @@ const buildModel = ({ provider, env }: TBuildModel): TLanguageModel => {
       return createGroq({ apiKey: groqKey })(groqModel);
     case "qwen":
       return buildOpenAICompatible({ name: "qwen", env });
+    case "deepseek":
+      return buildDeepSeek(env);
     case "gemini":
     default:
       const { apiKey, model } = getGeminiConfig(env);
@@ -98,6 +111,19 @@ const buildOpenAICompatible = ({ name, env }: TBuildOpenAICompatible) => {
         ? (body) => ({ ...body, enable_thinking: false })
         : undefined,
   }).chatModel(model);
+};
+
+/** DeepSeek V4 thinks by default; turn it off on every call. */
+const buildDeepSeek = (env: TAppBindings) => {
+  const { apiKey, model } = getDeepSeekConfig(env);
+  return wrapLanguageModel({
+    model: createDeepSeek({ apiKey })(model),
+    middleware: defaultSettingsMiddleware({
+      settings: {
+        providerOptions: { deepseek: { thinking: { type: "disabled" } } },
+      },
+    }),
+  });
 };
 
 /**
