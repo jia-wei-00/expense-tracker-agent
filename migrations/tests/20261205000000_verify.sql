@@ -1,0 +1,219 @@
+-- Checks 20261205000000_category_crud_and_device.sql. Run it in the Supabase
+-- SQL editor after applying the migration. It runs in one transaction that is
+-- rolled back, so the throwaway users and rows it creates never persist.
+-- Success: NOTICE "all checks passed". Failure: an exception naming the check.
+begin;
+
+do $$
+declare
+  u1 constant uuid := '00000000-0000-4000-8000-0000000000a1';  -- active plan
+  u2 constant uuid := '00000000-0000-4000-8000-0000000000a2';  -- no user_profile row
+  cat_food   constant uuid := '00000000-0000-4000-8000-00000000c001';
+  cat_makan  constant uuid := '00000000-0000-4000-8000-00000000c002';  -- renamed "food": merges into Food
+  cat_shop   constant uuid := '00000000-0000-4000-8000-00000000c003';  -- renamed "Groceries"
+  cat_bonus  constant uuid := '00000000-0000-4000-8000-00000000c004';  -- renamed "Salary" (income name)
+  cat_salary constant uuid := '00000000-0000-4000-8000-00000000c005';  -- income
+  cat_old    constant uuid := '00000000-0000-4000-8000-00000000c006';  -- deleted, moved to Groceries
+  cat_gone   constant uuid := '00000000-0000-4000-8000-00000000c007';  -- delete to an unknown target
+  cat_gone2  constant uuid := '00000000-0000-4000-8000-00000000c008';  -- delete to an income target
+  cat_loan   constant uuid := '00000000-0000-4000-8000-00000000c009';  -- Loan: renamed + deleted, untouched
+  cat_side   constant uuid := '00000000-0000-4000-8000-00000000c00a';  -- renamed "loan": refused
+  cat_none   constant uuid := '00000000-0000-4000-8000-00000000c0ff';  -- never exists
+  exp_makan  constant uuid := '00000000-0000-4000-8000-00000000e001';
+  exp_old    constant uuid := '00000000-0000-4000-8000-00000000e002';
+  exp_loan   constant uuid := '00000000-0000-4000-8000-00000000e003';
+  exp_new1   constant uuid := '00000000-0000-4000-8000-00000000e004';  -- pushed with Makan's client_id
+  exp_new2   constant uuid := '00000000-0000-4000-8000-00000000e005';  -- pushed later with Old's client_id
+  bud_makan  constant uuid := '00000000-0000-4000-8000-00000000b001';
+  bud_old    constant uuid := '00000000-0000-4000-8000-00000000b002';
+  bud_shop   constant uuid := '00000000-0000-4000-8000-00000000b003';
+  food_id bigint;
+  shop_id bigint;
+  loan_id bigint;
+  res jsonb;
+begin
+  -- Setup, as the SQL editor's role ------------------------------------------
+  insert into auth.users (id, aud, role, email) values
+    (u1, 'authenticated', 'authenticated', 'category-verify-1@example.invalid'),
+    (u2, 'authenticated', 'authenticated', 'category-verify-2@example.invalid');
+
+  -- An active plan for u1 (user_entitlement: tier <> 'free', expires_at > now()).
+  insert into public.user_profile (user_id, tier, expires_at)
+  values (u1, 'pro', now() + interval '1 day')
+  on conflict (user_id) do update
+    set tier = excluded.tier, expires_at = excluded.expires_at, grace_expires_at = null;
+  delete from public.user_profile where user_id = u2;  -- in case a trigger created one
+
+  insert into public.expense_category (user_id, client_id, name, is_expense) values
+    (u1, cat_food,   'Food',   true),
+    (u1, cat_makan,  'Makan',  true),
+    (u1, cat_shop,   'Shop',   true),
+    (u1, cat_bonus,  'Bonus',  true),
+    (u1, cat_salary, 'Salary', false),
+    (u1, cat_old,    'Old',    true),
+    (u1, cat_gone,   'Gone',   true),
+    (u1, cat_gone2,  'Gone2',  true),
+    (u1, cat_loan,   'Loan',   true),
+    (u1, cat_side,   'Side',   true);
+
+  insert into public.expense (user_id, client_id, name, amount, is_expense, spend_date, category)
+  select u1, e.client_id, 'verify', 10, true, now(), c.id
+  from (values (exp_makan, cat_makan), (exp_old, cat_old), (exp_loan, cat_loan)) as e(client_id, cat)
+  join public.expense_category c on c.user_id = u1 and c.client_id = e.cat;
+
+  insert into public.budget (user_id, client_id, category, amount)
+  select u1, b.client_id, c.id, b.amount
+  from (values (bud_makan, cat_makan, 100), (bud_old, cat_old, 200), (bud_shop, cat_shop, 300))
+    as b(client_id, cat, amount)
+  join public.expense_category c on c.user_id = u1 and c.client_id = b.cat;
+
+  insert into public.recurring_expense (user_id, name, amount, category, day_of_month, is_expense)
+  select u1, 'verify-old-recurring', 50, id, 1, true
+  from public.expense_category where user_id = u1 and client_id = cat_old;
+
+  select id into food_id from public.expense_category where client_id = cat_food;
+  select id into shop_id from public.expense_category where client_id = cat_shop;
+  select id into loan_id from public.expense_category where client_id = cat_loan;
+
+  -- Act as u1 through RLS ----------------------------------------------------
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('sub', u1, 'role', 'authenticated')::text, true);
+
+  if not public.has_active_plan() then
+    raise exception 'setup: u1 has no active plan';
+  end if;
+
+  res := public.import_local_data(jsonb_build_object(
+    'categories', jsonb_build_array(
+      jsonb_build_object('client_id', cat_makan, 'name', 'food',      'is_expense', true, 'dirty', true),
+      jsonb_build_object('client_id', cat_shop,  'name', 'Groceries', 'is_expense', true, 'dirty', true),
+      jsonb_build_object('client_id', cat_bonus, 'name', 'Salary',    'is_expense', true, 'dirty', true),
+      jsonb_build_object('client_id', cat_loan,  'name', 'Debt',      'is_expense', true, 'dirty', true),
+      jsonb_build_object('client_id', cat_side,  'name', 'loan',      'is_expense', true, 'dirty', true)),
+    'expenses', jsonb_build_array(
+      jsonb_build_object('client_id', exp_new1, 'name', 'verify', 'amount', 5, 'is_expense', true,
+                         'spend_date', now(), 'category_client_id', cat_makan, 'dirty', true)),
+    'deletes', jsonb_build_object('categories', jsonb_build_array(
+      jsonb_build_object('client_id', cat_old,   'move_to_client_id', cat_shop),
+      jsonb_build_object('client_id', cat_gone,  'move_to_client_id', cat_none),
+      jsonb_build_object('client_id', cat_gone2, 'move_to_client_id', cat_salary),
+      jsonb_build_object('client_id', cat_loan,  'move_to_client_id', cat_food)))));
+
+  -- Rename (dirty overwrite)
+  if not exists (select 1 from public.expense_category where id = shop_id and name = 'Groceries') then
+    raise exception 'rename: Shop was not renamed to Groceries';
+  end if;
+
+  -- Rename onto an existing same-type name merges (delete with move)
+  if exists (select 1 from public.expense_category where client_id = cat_makan) then
+    raise exception 'rename-merge: Makan still exists';
+  end if;
+  if not exists (select 1 from public.expense_category where id = food_id and name = 'Food') then
+    raise exception 'rename-merge: Food changed or disappeared';
+  end if;
+  if res #>> array['category_merges', cat_makan::text] is distinct from cat_food::text then
+    raise exception 'rename-merge: category_merges is %', res->'category_merges';
+  end if;
+  if (res #>> array['categories', cat_makan::text, 'id'])::bigint is distinct from food_id then
+    raise exception 'rename-merge: categories result for Makan is %', res #> array['categories', cat_makan::text];
+  end if;
+  if not exists (select 1 from public.expense where client_id = exp_makan and category = food_id) then
+    raise exception 'rename-merge: Makan''s expense did not move to Food';
+  end if;
+  if not exists (select 1 from public.expense where client_id = exp_new1 and category = food_id) then
+    raise exception 'rename-merge: an expense pushed with Makan''s client_id did not land on Food';
+  end if;
+  if not exists (select 1 from public.budget where client_id = bud_makan and category = food_id) then
+    raise exception 'rename-merge: Makan''s budget did not move to Food (Food had none)';
+  end if;
+
+  -- Rename onto a name of the other type: plain rename, no merge
+  if not exists (
+    select 1 from public.expense_category where client_id = cat_bonus and name = 'Salary' and is_expense
+  ) then
+    raise exception 'rename other type: Bonus was not renamed to Salary';
+  end if;
+  if not exists (
+    select 1 from public.expense_category where client_id = cat_salary and name = 'Salary' and not is_expense
+  ) then
+    raise exception 'rename other type: income Salary changed or disappeared';
+  end if;
+  if res->'category_merges' ? cat_bonus::text then
+    raise exception 'rename other type: Bonus was reported as merged';
+  end if;
+
+  -- Rename onto "loan" is refused
+  if not exists (select 1 from public.expense_category where client_id = cat_side and name = 'Side') then
+    raise exception 'rename to Loan: Side was renamed or merged';
+  end if;
+
+  -- Delete with move: expense, recurring item and budget (target has one)
+  if exists (select 1 from public.expense_category where client_id = cat_old) then
+    raise exception 'delete: Old still exists';
+  end if;
+  if not exists (select 1 from public.expense where client_id = exp_old and category = shop_id) then
+    raise exception 'delete: Old''s expense did not move to Groceries';
+  end if;
+  if not exists (
+    select 1 from public.recurring_expense where name = 'verify-old-recurring' and category = shop_id
+  ) then
+    raise exception 'delete: Old''s recurring item did not move to Groceries';
+  end if;
+  if exists (select 1 from public.budget where client_id = bud_old) then
+    raise exception 'delete: Old''s budget was kept although Groceries has one';
+  end if;
+  if not exists (select 1 from public.budget where client_id = bud_shop and category = shop_id and amount = 300) then
+    raise exception 'delete: Groceries'' own budget changed or disappeared';
+  end if;
+
+  -- Delete with an unknown or other-type target is skipped
+  if not exists (select 1 from public.expense_category where client_id = cat_gone) then
+    raise exception 'delete unknown target: Gone was deleted';
+  end if;
+  if not exists (select 1 from public.expense_category where client_id = cat_gone2) then
+    raise exception 'delete other-type target: Gone2 was deleted';
+  end if;
+
+  -- Loan is never renamed or deleted
+  if not exists (select 1 from public.expense_category where id = loan_id and name = 'Loan' and is_expense) then
+    raise exception 'Loan: renamed or deleted';
+  end if;
+  if not exists (select 1 from public.expense where client_id = exp_loan and category = loan_id) then
+    raise exception 'Loan: its expense moved';
+  end if;
+
+  -- A later push pointing at the deleted category resolves to null (Uncategorized).
+  -- Also covers a second call in one transaction (the temp tables).
+  res := public.import_local_data(jsonb_build_object(
+    'expenses', jsonb_build_array(
+      jsonb_build_object('client_id', exp_new2, 'name', 'verify', 'amount', 7, 'is_expense', true,
+                         'spend_date', now(), 'category_client_id', cat_old, 'dirty', true))));
+  if not exists (select 1 from public.expense where client_id = exp_new2 and category is null) then
+    raise exception 'later push: expense for the deleted category is not uncategorized';
+  end if;
+
+  -- claim_device: updates u1's existing row, keeps the plan
+  perform public.claim_device('device-a');
+  perform public.claim_device('device-b');
+  if not exists (
+    select 1 from public.user_profile where user_id = u1 and active_device_id = 'device-b' and tier = 'pro'
+  ) then
+    raise exception 'claim_device: u1 row is not device-b with its plan kept';
+  end if;
+
+  -- claim_device: creates the row for a user without one (free by default)
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('sub', u2, 'role', 'authenticated')::text, true);
+  perform public.claim_device('device-c');
+  if not exists (
+    select 1 from public.user_profile where user_id = u2 and active_device_id = 'device-c' and tier = 'free'
+  ) then
+    raise exception 'claim_device: no free u2 row with device-c';
+  end if;
+
+  raise notice 'all checks passed';
+end;
+$$;
+
+rollback;

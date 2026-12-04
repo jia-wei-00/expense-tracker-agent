@@ -72,6 +72,7 @@ than retry. The Worker is unaffected: the chat flow rejects free users with
 | `period_type` | `TRIAL`, `INTRO`, `NORMAL`, `PROMOTIONAL`, `PREPAID`. |
 | `billing_issue` | The last renewal failed; prompt the user to fix payment. |
 | `trial_used` | The user has started a trial at some point (sticky). |
+| `active_device_id` | Set by `claim_device(p_device_id)` on every sign-in (newest wins). A device whose own id differs signs out. |
 
 `user_profile` and `ai_usage` are in the Realtime publication, so a client may
 subscribe to `postgres_changes` on its own rows instead of polling.
@@ -131,7 +132,8 @@ Push payload (all keys optional, idempotent on `(user_id, client_id)`):
   "expenses":     [{ "client_id", "name", "amount", "is_expense", "spend_date", "category_client_id", "created_at", "dirty" }],
   "budgets":      [{ "client_id", "category_client_id", "amount", "created_at", "dirty" }],
   "loan_records": [{ "client_id", "loan_client_id", "amount", "pay_date", "created_at", "dirty" }],
-  "deletes":      { "expenses": [], "budgets": [], "loans": [], "loan_records": [] }
+  "deletes":      { "expenses": [], "budgets": [], "loans": [], "loan_records": [],
+                    "categories": [{ "client_id", "move_to_client_id" }] }
 }
 ```
 
@@ -140,8 +142,15 @@ Push payload (all keys optional, idempotent on `(user_id, client_id)`):
   such row.
 - `deletes` lists `client_id`s to remove. Deleting a loan also deletes its loan
   records, listed or not.
-- Categories are insert-only: never updated or deleted. One is matched by
-  `client_id`, then merged by name, else inserted.
+- Categories are matched by `client_id`, then merged by name (same type),
+  else inserted. A `dirty` category renames the cloud row; a rename onto a
+  name the account already uses for the same type merges into that category
+  (listed in `category_merges`). `deletes.categories` run after that, in the
+  order sent: the category's expenses, budget (dropped instead when the
+  target already has one) and recurring items move to `move_to_client_id`,
+  then the category is deleted. A delete whose target is unknown or of the
+  other type is skipped. `Loan` (expense) is never renamed, merged into or
+  deleted. A row pushed later for a deleted category becomes uncategorized.
 
 Result: one object per table keyed by `client_id`, each value
 `{ "id": <bigint>, "updated_at": <timestamptz> }`, plus
