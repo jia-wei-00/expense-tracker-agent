@@ -1,9 +1,6 @@
 import {
   getDeepSeekConfig,
   getGeminiConfig,
-  getGroqConfig,
-  getMercuryConfig,
-  getNvidiaConfig,
   getQwenConfig,
 } from "@/constants/model-config";
 import type { TAppBindings } from "@/types/common";
@@ -17,15 +14,11 @@ import type {
 } from "@/types/utils/model";
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import { createGoogle } from "@ai-sdk/google";
-import { createGroq } from "@ai-sdk/groq";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { defaultSettingsMiddleware, wrapLanguageModel } from "ai";
 
 const PROVIDERS = [
   "gemini",
-  "mercury",
-  "nvidia",
-  "groq",
   "qwen",
   "deepseek",
 ] as const satisfies readonly TProvider[];
@@ -73,13 +66,6 @@ export const getModel = (props: TSwitchProvider) => {
 
 const buildModel = ({ provider, env }: TBuildModel): TLanguageModel => {
   switch (provider) {
-    case "mercury":
-      return buildOpenAICompatible({ name: "mercury", env });
-    case "nvidia":
-      return buildOpenAICompatible({ name: "nvidia", env });
-    case "groq":
-      const { apiKey: groqKey, model: groqModel } = getGroqConfig(env);
-      return createGroq({ apiKey: groqKey })(groqModel);
     case "qwen":
       return buildOpenAICompatible({ name: "qwen", env });
     case "deepseek":
@@ -92,8 +78,6 @@ const buildModel = ({ provider, env }: TBuildModel): TLanguageModel => {
 };
 
 const OPENAI_COMPATIBLE_CONFIGS = {
-  mercury: getMercuryConfig,
-  nvidia: getNvidiaConfig,
   qwen: getQwenConfig,
 };
 
@@ -106,10 +90,7 @@ const buildOpenAICompatible = ({ name, env }: TBuildOpenAICompatible) => {
     // Ask for the final usage chunk when streaming, so `metadata.usage` is set.
     includeUsage: true,
     // Qwen 3.x thinks by default; turn it off on every request.
-    transformRequestBody:
-      name === "qwen"
-        ? (body) => ({ ...body, enable_thinking: false })
-        : undefined,
+    transformRequestBody: (body) => ({ ...body, enable_thinking: false }),
   }).chatModel(model);
 };
 

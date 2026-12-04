@@ -7,7 +7,7 @@ import type {
 import type { TAppBindings, TContext } from "@/types/common";
 import type { ToolLoopAgentSettings, wrapLanguageModel } from "ai";
 
-export type TProvider = "gemini" | "mercury" | "nvidia" | "groq" | "qwen" | "deepseek";
+export type TProvider = "gemini" | "qwen" | "deepseek";
 export type TInputType = string | AgentInputItem[];
 
 export type TBuildAgent = Omit<AgentOptions, "model"> & {
@@ -46,7 +46,7 @@ export type TBuildModel = {
 };
 
 export type TBuildOpenAICompatible = {
-  name: "mercury" | "nvidia" | "qwen";
+  name: "qwen";
   env: TAppBindings;
 };
 

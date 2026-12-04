@@ -10,31 +10,14 @@ interface __BaseEnv_CloudflareBindings {
   SUPABASE_PUBLISHABLE_KEY: "sb_publishable_GY_OEyl69swkAQyWNFJwVg_1jW3vsSn";
   GOOGLE_GENERATIVE_AI_MODEL: "gemini-3.5-flash-lite";
   GOOGLE_GENERATIVE_BASE_URL: "https://generativelanguage.googleapis.com/v1beta/openai/";
-  MERCURY_BASE_URL: "https://api.inceptionlabs.ai/v1";
-  MERCURY_MODEL: "mercury-2";
-  NVIDIA_BASE_URL: "https://integrate.api.nvidia.com/v1";
-  NVIDIA_MODEL: "nvidia/nemotron-3-ultra-550b-a55b";
-  GROQ_MODEL: "qwen/qwen3.8-27b";
   QWEN_BASE_URL: "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1";
-  QWEN_MODEL: "qwen3.7-flash";
-  DEEPSEEK_MODEL: "deepseek-v4-flash";
-  EMBEDDING_MODEL: "gemini-embedding-2";
-  FIREBASE_AUTH_DOMAIN: "portfoli-website-ab255.firebaseapp.com";
-  FIREBASE_PROJECT_ID: "portfoli-website-ab255";
-  FIREBASE_STORAGE_BUCKET: "portfoli-website-ab255.appspot.com";
-  FIREBASE_MESSAGING_SENDER_ID: "716340810052";
-  FIREBASE_APP_ID: "1:716340810052:web:66e59a75109531ba8e4711";
-  TEAM_DOMAIN: "https://leongjw98.cloudflareaccess.com";
+  QWEN_MODEL: "deepseek-v4.1-flash";
+  DEEPSEEK_MODEL: "deepseek-flash";
   SUPABASE_SECRET_KEY: string;
   GEMINI_API_KEY: string;
-  MERCURY_API_KEY: string;
-  NVIDIA_API_KEY: string;
-  GROQ_API_KEY: string;
   QWEN_API_KEY: string;
   DEEPSEEK_API_KEY: string;
   BRAINTRUST_API_KEY: string;
-  FIREBASE_API_KEY: string;
-  POLICY_AUD: string;
   CORS_ORIGIN: string;
   REVENUECAT_WEBHOOK_AUTH: string;
   REVENUECAT_ENVIRONMENT: string;
@@ -62,31 +45,14 @@ declare namespace NodeJS {
       | "SUPABASE_PUBLISHABLE_KEY"
       | "GOOGLE_GENERATIVE_AI_MODEL"
       | "GOOGLE_GENERATIVE_BASE_URL"
-      | "MERCURY_BASE_URL"
-      | "MERCURY_MODEL"
-      | "NVIDIA_BASE_URL"
-      | "NVIDIA_MODEL"
-      | "GROQ_MODEL"
       | "QWEN_BASE_URL"
       | "QWEN_MODEL"
       | "DEEPSEEK_MODEL"
-      | "EMBEDDING_MODEL"
-      | "FIREBASE_AUTH_DOMAIN"
-      | "FIREBASE_PROJECT_ID"
-      | "FIREBASE_STORAGE_BUCKET"
-      | "FIREBASE_MESSAGING_SENDER_ID"
-      | "FIREBASE_APP_ID"
-      | "TEAM_DOMAIN"
       | "SUPABASE_SECRET_KEY"
       | "GEMINI_API_KEY"
-      | "MERCURY_API_KEY"
-      | "NVIDIA_API_KEY"
-      | "GROQ_API_KEY"
       | "QWEN_API_KEY"
       | "DEEPSEEK_API_KEY"
       | "BRAINTRUST_API_KEY"
-      | "FIREBASE_API_KEY"
-      | "POLICY_AUD"
       | "CORS_ORIGIN"
       | "REVENUECAT_WEBHOOK_AUTH"
       | "REVENUECAT_ENVIRONMENT"

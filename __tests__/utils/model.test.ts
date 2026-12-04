@@ -82,8 +82,8 @@ describe("getModel qwen", () => {
     });
   });
 
-  it("other OpenAI-compatible providers get no enable_thinking", async () => {
-    const { body } = await captureRequest("mercury");
+  it("non-qwen providers get no enable_thinking", async () => {
+    const { body } = await captureRequest("deepseek");
     expect(body).not.toHaveProperty("enable_thinking");
   });
 });
