@@ -149,7 +149,7 @@ Push payload (all keys optional, idempotent on `(user_id, client_id)`):
   order sent: the category's expenses, budget (dropped instead when the
   target already has one) and recurring items move to `move_to_client_id`,
   then the category is deleted. A delete whose target is unknown or of the
-  other type is skipped. `Loan` (expense) is never renamed, merged into or
+  other type, or that another user's rows still point at, is skipped. `Loan` (expense) is never renamed, merged into or
   deleted. A row pushed later for a deleted category becomes uncategorized.
 
 Result: one object per table keyed by `client_id`, each value

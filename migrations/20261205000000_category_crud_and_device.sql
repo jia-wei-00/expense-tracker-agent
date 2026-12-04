@@ -47,7 +47,8 @@ create policy "users delete own categories" on public.expense_category
 -- in the order sent: the category's expenses, budget and recurring items move
 -- to move_to_client_id (its budget is dropped when the target already has
 -- one), then the category is deleted. A delete whose target is unknown, the
--- same category or of the other type is skipped; an unknown category is a
+-- same category or of the other type is skipped, and so is one that rows the
+-- caller cannot move (another user's) still point at; an unknown category is a
 -- no-op. The Loan category (name 'Loan', is_expense) is never renamed, deleted
 -- or a rename's merge target, and no expense category is renamed to Loan.
 -- Deleting a loan also deletes its loan records, listed or not.
@@ -82,6 +83,8 @@ declare
     select jsonb_array_elements_text(coalesce(payload #> '{deletes,loan_records}', '[]'::jsonb))::uuid);
   written_budgets uuid[];
   mv record;
+  move_from bigint;
+  move_to bigint;
   result jsonb;
 begin
   if uid is null then
@@ -116,8 +119,12 @@ begin
   -- Moves applied in step 1d, by ord: every row of category from_id moves to
   -- to_id, then from_id is deleted. Merging renames (ord 0) come first, then
   -- deletes.categories in the order sent.
-  create temp table cat_moves (ord bigint not null, from_id bigint not null, to_id bigint)
-    on commit drop;
+  create temp table cat_moves (
+    id bigint generated always as identity,
+    ord bigint not null,
+    from_id bigint not null,
+    to_id bigint
+  ) on commit drop;
 
   -- 1a. renames: a dirty category whose cloud row (same client_id) has another
   --     name. Never the Loan category, never to Loan.
@@ -128,8 +135,8 @@ begin
     where coalesce(i.dirty, false)
       and i.name is not null
       and c.name is distinct from i.name
-      and not (c.name = 'Loan' and c.is_expense)
-      and not (lower(i.name) = 'loan' and c.is_expense);
+      and not coalesce(c.name = 'Loan' and c.is_expense, false)
+      and not coalesce(lower(i.name) = 'loan' and c.is_expense, false);
 
   -- A rename onto a name the account already uses for the same type merges
   -- into that category. The target is one that is not being renamed itself
@@ -144,7 +151,7 @@ begin
       and lower(c.name) = lower(r.name)
       and c.is_expense is not distinct from r.is_expense
       and c.id not in (select id from cat_renames)
-      and not (c.name = 'Loan' and c.is_expense)
+      and not coalesce(c.name = 'Loan' and c.is_expense, false)
     order by c.id
     limit 1
   ) into_cat on true;
@@ -196,7 +203,7 @@ begin
   left join cat_map m on m.client_id = (d.item->>'move_to_client_id')::uuid
   left join public.expense_category cloud_cat
     on cloud_cat.user_id = uid and cloud_cat.client_id = (d.item->>'move_to_client_id')::uuid
-  where not (f.name = 'Loan' and f.is_expense);
+  where not coalesce(f.name = 'Loan' and f.is_expense, false);
 
   -- 1d. moves, in order. Skipped (the category stays) when the target is
   --     gone, the same category or of the other type. Otherwise the category's
@@ -204,34 +211,46 @@ begin
   --     dropped instead when the target already has one (one budget per
   --     category), and the category is deleted. cat_map rows that resolved to
   --     it follow the move, so this payload's expenses and budgets land on the
-  --     target and a merging rename shows up in category_merges.
-  for mv in select from_id, to_id from cat_moves order by ord loop
+  --     target and a merging rename shows up in category_merges; later moves
+  --     onto it follow too. from_id / to_id are read per row because an
+  --     earlier move may have changed to_id (the loop's query does not see it).
+  for mv in select id from cat_moves order by ord, id loop
+    select from_id, to_id into move_from, move_to from cat_moves where id = mv.id;
     continue when not exists (
       select 1
       from public.expense_category f
       join public.expense_category t
         on t.user_id = uid
-       and t.id = mv.to_id
+       and t.id = move_to
        and t.id <> f.id
        and t.is_expense is not distinct from f.is_expense
-      where f.user_id = uid and f.id = mv.from_id
+      where f.user_id = uid and f.id = move_from
     );
 
-    update public.expense set category = mv.to_id
-     where user_id = uid and category = mv.from_id;
-    delete from public.budget
-     where user_id = uid and category = mv.from_id
-       and exists (select 1 from public.budget t where t.user_id = uid and t.category = mv.to_id);
-    update public.budget set category = mv.to_id
-     where user_id = uid and category = mv.from_id;
-    update public.recurring_expense set category = mv.to_id
-     where user_id = uid and category = mv.from_id;
-    delete from public.expense_category where user_id = uid and id = mv.from_id;
+    -- A row the caller cannot move (another user's, or a legacy row without
+    -- user_id) that still points at the category makes the delete fail on its
+    -- foreign key. Only this category's move is undone and it is skipped, so
+    -- the rest of the push still succeeds.
+    begin
+      update public.expense set category = move_to
+       where user_id = uid and category = move_from;
+      delete from public.budget
+       where user_id = uid and category = move_from
+         and exists (select 1 from public.budget t where t.user_id = uid and t.category = move_to);
+      update public.budget set category = move_to
+       where user_id = uid and category = move_from;
+      update public.recurring_expense set category = move_to
+       where user_id = uid and category = move_from;
+      delete from public.expense_category where user_id = uid and id = move_from;
 
-    update cat_map
-       set id = mv.to_id,
-           merged_into = (select client_id from public.expense_category where id = mv.to_id)
-     where id = mv.from_id;
+      update cat_map
+         set id = move_to,
+             merged_into = (select client_id from public.expense_category where id = move_to)
+       where id = move_from;
+      update cat_moves set to_id = move_to where to_id = move_from;
+    exception when foreign_key_violation then
+      null;
+    end;
   end loop;
 
   -- 2. loans

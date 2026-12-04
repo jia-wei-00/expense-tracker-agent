@@ -18,18 +18,25 @@ declare
   cat_gone2  constant uuid := '00000000-0000-4000-8000-00000000c008';  -- delete to an income target
   cat_loan   constant uuid := '00000000-0000-4000-8000-00000000c009';  -- Loan: renamed + deleted, untouched
   cat_side   constant uuid := '00000000-0000-4000-8000-00000000c00a';  -- renamed "loan": refused
+  cat_extra  constant uuid := '00000000-0000-4000-8000-00000000c00b';  -- delete to Makan (merged away)
+  cat_null   constant uuid := '00000000-0000-4000-8000-00000000c00c';  -- null name, renamed "Named"
+  cat_cross  constant uuid := '00000000-0000-4000-8000-00000000c00d';  -- u2's expense points at it
   cat_none   constant uuid := '00000000-0000-4000-8000-00000000c0ff';  -- never exists
   exp_makan  constant uuid := '00000000-0000-4000-8000-00000000e001';
   exp_old    constant uuid := '00000000-0000-4000-8000-00000000e002';
   exp_loan   constant uuid := '00000000-0000-4000-8000-00000000e003';
   exp_new1   constant uuid := '00000000-0000-4000-8000-00000000e004';  -- pushed with Makan's client_id
   exp_new2   constant uuid := '00000000-0000-4000-8000-00000000e005';  -- pushed later with Old's client_id
+  exp_extra  constant uuid := '00000000-0000-4000-8000-00000000e006';
+  exp_cross1 constant uuid := '00000000-0000-4000-8000-00000000e007';  -- u1's, on Cross
+  exp_cross2 constant uuid := '00000000-0000-4000-8000-00000000e008';  -- u2's, on u1's Cross
   bud_makan  constant uuid := '00000000-0000-4000-8000-00000000b001';
   bud_old    constant uuid := '00000000-0000-4000-8000-00000000b002';
   bud_shop   constant uuid := '00000000-0000-4000-8000-00000000b003';
   food_id bigint;
   shop_id bigint;
   loan_id bigint;
+  cross_id bigint;
   res jsonb;
 begin
   -- Setup, as the SQL editor's role ------------------------------------------
@@ -54,12 +61,21 @@ begin
     (u1, cat_gone,   'Gone',   true),
     (u1, cat_gone2,  'Gone2',  true),
     (u1, cat_loan,   'Loan',   true),
-    (u1, cat_side,   'Side',   true);
+    (u1, cat_side,   'Side',   true),
+    (u1, cat_extra,  'Extra',  true),
+    (u1, cat_null,   null,     true),
+    (u1, cat_cross,  'Cross',  true);
 
   insert into public.expense (user_id, client_id, name, amount, is_expense, spend_date, category)
   select u1, e.client_id, 'verify', 10, true, now(), c.id
-  from (values (exp_makan, cat_makan), (exp_old, cat_old), (exp_loan, cat_loan)) as e(client_id, cat)
+  from (values (exp_makan, cat_makan), (exp_old, cat_old), (exp_loan, cat_loan),
+               (exp_extra, cat_extra), (exp_cross1, cat_cross)) as e(client_id, cat)
   join public.expense_category c on c.user_id = u1 and c.client_id = e.cat;
+
+  -- A row u1 cannot move: another user's expense on u1's Cross category.
+  insert into public.expense (user_id, client_id, name, amount, is_expense, spend_date, category)
+  select u2, exp_cross2, 'verify', 1, true, now(), id
+  from public.expense_category where user_id = u1 and client_id = cat_cross;
 
   insert into public.budget (user_id, client_id, category, amount)
   select u1, b.client_id, c.id, b.amount
@@ -74,6 +90,7 @@ begin
   select id into food_id from public.expense_category where client_id = cat_food;
   select id into shop_id from public.expense_category where client_id = cat_shop;
   select id into loan_id from public.expense_category where client_id = cat_loan;
+  select id into cross_id from public.expense_category where client_id = cat_cross;
 
   -- Act as u1 through RLS ----------------------------------------------------
   set local role authenticated;
@@ -90,7 +107,8 @@ begin
       jsonb_build_object('client_id', cat_shop,  'name', 'Groceries', 'is_expense', true, 'dirty', true),
       jsonb_build_object('client_id', cat_bonus, 'name', 'Salary',    'is_expense', true, 'dirty', true),
       jsonb_build_object('client_id', cat_loan,  'name', 'Debt',      'is_expense', true, 'dirty', true),
-      jsonb_build_object('client_id', cat_side,  'name', 'loan',      'is_expense', true, 'dirty', true)),
+      jsonb_build_object('client_id', cat_side,  'name', 'loan',      'is_expense', true, 'dirty', true),
+      jsonb_build_object('client_id', cat_null,  'name', 'Named',     'is_expense', true, 'dirty', true)),
     'expenses', jsonb_build_array(
       jsonb_build_object('client_id', exp_new1, 'name', 'verify', 'amount', 5, 'is_expense', true,
                          'spend_date', now(), 'category_client_id', cat_makan, 'dirty', true)),
@@ -98,7 +116,9 @@ begin
       jsonb_build_object('client_id', cat_old,   'move_to_client_id', cat_shop),
       jsonb_build_object('client_id', cat_gone,  'move_to_client_id', cat_none),
       jsonb_build_object('client_id', cat_gone2, 'move_to_client_id', cat_salary),
-      jsonb_build_object('client_id', cat_loan,  'move_to_client_id', cat_food)))));
+      jsonb_build_object('client_id', cat_loan,  'move_to_client_id', cat_food),
+      jsonb_build_object('client_id', cat_extra, 'move_to_client_id', cat_makan),
+      jsonb_build_object('client_id', cat_cross, 'move_to_client_id', cat_food)))));
 
   -- Rename (dirty overwrite)
   if not exists (select 1 from public.expense_category where id = shop_id and name = 'Groceries') then
@@ -126,6 +146,33 @@ begin
   end if;
   if not exists (select 1 from public.budget where client_id = bud_makan and category = food_id) then
     raise exception 'rename-merge: Makan''s budget did not move to Food (Food had none)';
+  end if;
+
+  -- A delete whose target is merged away by a rename in the same push follows it
+  if exists (select 1 from public.expense_category where client_id = cat_extra) then
+    raise exception 'delete onto merged target: Extra still exists';
+  end if;
+  if not exists (select 1 from public.expense where client_id = exp_extra and category = food_id) then
+    raise exception 'delete onto merged target: Extra''s expense did not move to Food';
+  end if;
+
+  -- A category with a null name can be renamed
+  if not exists (select 1 from public.expense_category where client_id = cat_null and name = 'Named') then
+    raise exception 'rename null name: category was not renamed to Named';
+  end if;
+
+  -- Another user's row on the category: the push succeeded (we got here). With a
+  -- blocking foreign key the delete is skipped whole; otherwise it went through.
+  if exists (select 1 from public.expense_category where id = cross_id) then
+    if not exists (select 1 from public.expense where client_id = exp_cross1 and category = cross_id) then
+      raise exception 'cross-user: Cross was kept but u1''s expense moved anyway';
+    end if;
+    raise notice 'cross-user: delete skipped (foreign key blocks it)';
+  else
+    if not exists (select 1 from public.expense where client_id = exp_cross1 and category = food_id) then
+      raise exception 'cross-user: Cross was deleted but u1''s expense did not move to Food';
+    end if;
+    raise notice 'cross-user: delete went through (foreign key does not block it)';
   end if;
 
   -- Rename onto a name of the other type: plain rename, no merge
