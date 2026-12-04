@@ -1,10 +1,6 @@
 import { CACHE_KEY_VERSION, CACHE_TTL } from "@/constants/cache";
 import { cacheKey, getOrSet } from "@/libs/cache";
 import {
-  addExpenseOutputSchema,
-  addExpensesSchema,
-  deleteExpenseOutputSchema,
-  deleteExpenseSchema,
   getExpenseOutputSchema,
   getExpenseSchema,
   getExpenseSummaryOutputSchema,
@@ -13,11 +9,9 @@ import {
   listCategoriesSchema,
   listExpensesOutputSchema,
   listExpensesSchema,
-  updateExpenseOutputSchema,
-  updateExpenseSchema,
 } from "@/schemas/expense";
+import { expenseWriteTools } from "@/services/ai/tools/expense-write.tools";
 import type { TContext } from "@/types/common";
-import type { TablesUpdate } from "@/types/database";
 import { toMessage, toModelOutput } from "@/utils/tool-output";
 import { tool } from "ai";
 
@@ -50,7 +44,8 @@ export const getCategories = (c: TContext) => {
 };
 
 /**
- * Expense tools scoped to the authenticated user.
+ * Expense tools scoped to the authenticated user; the write tools are in
+ * `expense-write.tools.ts`.
  *
  * Every query runs through the user-scoped Supabase client so RLS enforces
  * ownership; `user_id` is never taken from the model. Outputs use a uniform
@@ -155,100 +150,6 @@ export const expenseTools = (c: TContext) => {
       },
     }),
 
-    addExpense: tool({
-      metadata: { name: "add_expense" },
-      description:
-        "Create one or more expense/income records in a single call (one approval for all). Returns the created records. Requires human approval before it is written.",
-      inputSchema: addExpensesSchema,
-      outputSchema: addExpenseOutputSchema,
-      toModelOutput,
-      needsApproval: true,
-      execute: async ({ expenses }) => {
-        // One bulk insert: PostgREST writes the whole batch or none of it.
-        const { data, error } = await supabase
-          .from("expense")
-          .insert(expenses)
-          .select("id, name, amount, spend_date, is_expense, category");
-
-        if (error) return { ok: false, error: error.message };
-        return { ok: true, data };
-      },
-    }),
-
-    updateExpense: tool({
-      metadata: { name: "update_expense" },
-      description:
-        "Update an existing expense/income record. Requires human approval before it is written.",
-      inputSchema: updateExpenseSchema,
-      outputSchema: updateExpenseOutputSchema,
-      toModelOutput,
-      needsApproval: true,
-      execute: async ({
-        id,
-        name,
-        amount,
-        category,
-        is_expense,
-        spend_date,
-      }) => {
-        const patch: TablesUpdate<"expense"> = {};
-
-        if (name !== undefined) patch.name = name;
-        if (amount !== undefined) patch.amount = amount;
-        if (category !== undefined) patch.category = category;
-        if (is_expense !== undefined) patch.is_expense = is_expense;
-        if (spend_date !== undefined) patch.spend_date = spend_date;
-
-        if (Object.keys(patch).length === 0) {
-          return { ok: false, error: "No fields to update" };
-        }
-
-        const { data, error } = await supabase
-          .from("expense")
-          .update(patch)
-          .eq("id", id)
-          .select("id, name, amount, spend_date, is_expense, category")
-          .maybeSingle();
-
-        if (error) return { ok: false, error: error.message };
-        if (!data)
-          return { ok: false, error: `No expense found with id ${id}` };
-        return { ok: true, data };
-      },
-    }),
-
-    deleteExpense: tool({
-      metadata: { name: "delete_expense" },
-      description:
-        "Delete one or more expense/income records by id in a single call (one approval for all). Returns the deleted ids; ids that were not found are listed in `error`. Requires human approval before it is written.",
-      inputSchema: deleteExpenseSchema,
-      outputSchema: deleteExpenseOutputSchema,
-      toModelOutput,
-      needsApproval: true,
-      execute: async ({ ids }) => {
-        const { data, error } = await supabase
-          .from("expense")
-          .delete()
-          .in("id", ids)
-          .select("id");
-
-        if (error) return { ok: false, error: error.message };
-
-        const missing = ids.filter((id) => !data.some((row) => row.id === id));
-        if (data.length === 0) {
-          return {
-            ok: false,
-            error: `No expenses found with ids ${ids.join(", ")}`,
-          };
-        }
-        return {
-          ok: true,
-          data,
-          ...(missing.length > 0 && {
-            error: `Not found: ${missing.join(", ")}`,
-          }),
-        };
-      },
-    }),
+    ...expenseWriteTools(c),
   };
 };

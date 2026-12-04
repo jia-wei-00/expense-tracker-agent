@@ -1,5 +1,9 @@
 import { streamOf } from "../../../helpers/stream";
-import { readReply, saveOnceRun } from "@/services/ai/chat/run.service";
+import {
+  continuedMessage,
+  readReply,
+  saveOnceRun,
+} from "@/services/ai/chat/run.service";
 import type { TChatMessage, TChatMessagePart } from "@/types/ai";
 import { describe, expect, it } from "vitest";
 
@@ -151,5 +155,46 @@ describe("readReply with a checkpoint", () => {
       expect.objectContaining({ toolCallId: "call-1", state: "output-available" }),
       expect.objectContaining({ type: "text", text: "Deleted." }),
     ]);
+  });
+});
+
+describe("approval drops across a continuation", () => {
+  it("approvalDropsOf survives the continuation save", async () => {
+    const before: TChatMessage = {
+      ...assistantWith([approved]),
+      metadata: { approvalDrops: { "call-1": [1] } },
+    };
+    const { saved, save } = recorder();
+
+    const { reply } = await readReply({
+      message: before,
+      onSnapshot: saveOnceRun(before, save),
+      stream: streamOf([
+        { type: "start", messageId: "msg-a" },
+        {
+          type: "tool-output-available",
+          toolCallId: "call-1",
+          output: { ok: true, data: [{ id: 7 }] },
+        },
+        { type: "finish", messageMetadata: { usage: { totalTokens: 3 } } },
+      ]),
+    });
+
+    expect(saved[0]?.metadata?.approvalDrops).toEqual({ "call-1": [1] });
+    expect(reply?.metadata).toMatchObject({
+      approvalDrops: { "call-1": [1] },
+      usage: { totalTokens: 3 },
+    });
+  });
+});
+
+describe("continuedMessage", () => {
+  it("is the last message when it is an assistant message", () => {
+    const user: TChatMessage = { id: "u-1", role: "user", parts: [] };
+    const assistant = assistantWith([approved]);
+
+    expect(continuedMessage([user, assistant])).toBe(assistant);
+    expect(continuedMessage([assistant, user])).toBeUndefined();
+    expect(continuedMessage([])).toBeUndefined();
   });
 });

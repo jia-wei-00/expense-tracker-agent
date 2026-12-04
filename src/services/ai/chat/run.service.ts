@@ -82,6 +82,17 @@ export function saveOnceRun(
 }
 
 /**
+ * The assistant message a run on `messages` continues: the last message when
+ * it is an assistant message (its approved calls run first), else `undefined`.
+ */
+export function continuedMessage(
+  messages: TChatMessage[],
+): TChatMessage | undefined {
+  const last = messages.at(-1);
+  return last?.role === "assistant" ? last : undefined;
+}
+
+/**
  * Reads a UI message stream into the reply, calling `onSnapshot` with every
  * snapshot as it arrives. A continuation passes the assistant `message` it
  * extends; it is copied, because the SDK grows the message it is given in place.
@@ -135,9 +146,8 @@ async function saveRun({
 }): Promise<void> {
   const save: TReplySnapshotHandler = (message) =>
     saveMessage(admin, sessionId, message);
-  const last = messages.at(-1);
   // A continuation extends the last assistant message, as the client does.
-  const continued = last?.role === "assistant" ? last : undefined;
+  const continued = continuedMessage(messages);
 
   const { reply, failed } = await readReply({
     stream,
