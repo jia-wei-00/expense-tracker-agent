@@ -4,7 +4,8 @@
 -- so execute is revoked from public, anon and authenticated.
 begin;
 
--- Search by email substring or exact user id. Newest accounts first, max 50.
+-- Search by email substring or exact user id (any case); an empty query
+-- lists every account. Newest accounts first, max 50.
 -- `tier` is the stored tier ('free' when no profile row); `entitled_until`
 -- tells whether it is still active (see the user_entitlement view).
 create or replace function public.admin_search_users(p_query text)
@@ -31,8 +32,9 @@ language sql stable security definer set search_path = '' as $$
   from auth.users u
   left join public.user_profile p on p.user_id = u.id
   left join public.user_entitlement e on e.user_id = u.id
-  where u.email ilike '%' || p_query || '%'
-     or u.id::text = p_query
+  where p_query = ''
+     or u.email ilike '%' || p_query || '%'
+     or u.id::text = lower(p_query)
   order by u.created_at desc
   limit 50;
 $$;
