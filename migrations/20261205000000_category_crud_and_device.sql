@@ -43,7 +43,8 @@ create policy "users delete own categories" on public.expense_category
 -- name and type), else inserted. A dirty category whose cloud row has another
 -- name is renamed (only the name); a rename onto a name the account already
 -- uses for the same type merges into that category instead (as a delete with
--- move, listed in category_merges). deletes.categories run after the upsert,
+-- move, listed in category_merges). A category this payload deletes is never
+-- a merge target (by name or by rename). deletes.categories run after the upsert,
 -- in the order sent: the category's expenses, budget and recurring items move
 -- to move_to_client_id (its budget is dropped when the target already has
 -- one), then the category is deleted. A delete whose target is unknown, the
@@ -81,6 +82,12 @@ declare
     select jsonb_array_elements_text(coalesce(payload #> '{deletes,loans}', '[]'::jsonb))::uuid);
   del_loan_records uuid[] := array(
     select jsonb_array_elements_text(coalesce(payload #> '{deletes,loan_records}', '[]'::jsonb))::uuid);
+  -- categories this payload deletes: never a merge target (step 1a, 1b), or a
+  -- new or renamed category would follow the deleted one to its move target.
+  del_categories uuid[] := array(
+    select (d->>'client_id')::uuid
+    from jsonb_array_elements(coalesce(payload #> '{deletes,categories}', '[]'::jsonb)) d
+    where d->>'client_id' is not null);
   written_budgets uuid[];
   mv record;
   move_from bigint;
@@ -140,7 +147,8 @@ begin
 
   -- A rename onto a name the account already uses for the same type merges
   -- into that category. The target is one that is not being renamed itself
-  -- (so swapping two names renames both) and never Loan.
+  -- (so swapping two names renames both), not deleted by this payload, and
+  -- never Loan.
   insert into cat_moves (ord, from_id, to_id)
   select 0, r.id, into_cat.id
   from cat_renames r
@@ -151,6 +159,7 @@ begin
       and lower(c.name) = lower(r.name)
       and c.is_expense is not distinct from r.is_expense
       and c.id not in (select id from cat_renames)
+      and c.client_id <> all(del_categories)
       and not coalesce(c.name = 'Loan' and c.is_expense, false)
     order by c.id
     limit 1
@@ -163,8 +172,9 @@ begin
      and r.id not in (select from_id from cat_moves);
 
   -- 1b. own: the cloud row with this client_id. same_name: only when there is no
-  -- such row, a cloud category with the same name and kind; the device merges
-  -- its category into that one (merged_into -> category_merges).
+  -- such row, a cloud category with the same name and kind that this payload
+  -- does not delete; the device merges its category into that one
+  -- (merged_into -> category_merges).
   create temp table cat_map on commit drop as
     select i.client_id,
            coalesce(own.id, same_name.id) as id,
@@ -178,6 +188,7 @@ begin
       where c.user_id = uid
         and lower(c.name) = lower(i.name)
         and c.is_expense is not distinct from i.is_expense
+        and c.client_id <> all(del_categories)
       order by c.id
       limit 1
     ) same_name on own.id is null;

@@ -16,7 +16,7 @@ Rename and delete across two phones that edit at the same time needs tombstones 
 - **Create / rename / delete** on Settings → Categories (Expense / Income tabs), for every user (free: on the phone only; paid: synced).
 - **Delete asks where the records go:** "Delete *Food*? 23 expenses, 1 budget and 2 recurring items use it. Move them to: [category of the same type]". Expenses, budgets and recurring items move, then the category is deleted. If the target already has a budget, the target's budget is kept and the deleted category's budget is removed.
 - **Rename onto an existing name (same type) offers a merge:** "*Food* already exists. Merge *Makan* into it? Its 12 expenses will move to *Food*." — exactly delete-with-move with the existing category as target. Renaming onto a name used by the other type, or onto "Loan", is refused.
-- **One device per account.** Signing in on a phone signs every other device out (newest sign-in wins). The old phone is signed out on its next sync or app start with "You signed in on another device"; its local data stays on it.
+- **One device per account.** Signing in on a phone signs every other device out (newest sign-in wins). The old phone is signed out on its next sync or app start; its login screen then shows a note that stays until the next sign-in: "You signed in on another device" when its own check found the other device, or "You were signed out — you may have signed in on another device" when its session ended without the user signing out (the revoked session was cleared by the SDK). Its local data stays on it.
 - **AI category cache** stays (KV, 300 s) and is cleared **for that user only** after their category change reaches the cloud.
 
 ## Non-goals
@@ -48,7 +48,7 @@ Rename and delete across two phones that edit at the same time needs tombstones 
 
 - `expense_category`: UPDATE and DELETE RLS policies for the owner, plan-gated like other synced writes (`(select public.has_active_plan())`).
 - `import_local_data` (replace the function; same signature):
-  - `categories[]` with `dirty: true` **overwrite** `name` (matched by `client_id`); a clean row stays insert-if-missing. A dirty rename onto a name the account already uses for the same type merges into that category (as the existing insert merge does) and is reported in `category_merges`. The plan-start full push uses the same rules.
+  - `categories[]` with `dirty: true` **overwrite** `name` (matched by `client_id`); a clean row stays insert-if-missing. A dirty rename onto a name the account already uses for the same type merges into that category (as the existing insert merge does) and is reported in `category_merges`. A category that the same payload deletes (`deletes.categories`) is never a merge target, for a rename or for a new category's name merge. The plan-start full push uses the same rules.
   - New `deletes.categories: [{ client_id, move_to_client_id }]` (the app's local `client_id`s). Processed **after** the category upsert (so a new, renamed or merged target resolves through `cat_map`) and **before** expenses/budgets: move `expense.category`, `budget.category` (drop the moved budget when the target already has one) and `recurring_expense.category` to the target for this user, then delete the category. Unknown category → no-op. Unknown target, or a target of the other type → the delete is skipped (the category stays). A row named `Loan` (expense) is never renamed, merged into, or deleted.
   - An expense or budget pushed later that points at a deleted category resolves to `null` (Uncategorized), as unknown categories do today. With one active device this only happens if an old phone signs back in with unsynced rows.
 - `user_profile.active_device_id text` (nullable) and RPC `claim_device(p_device_id text)` (SECURITY DEFINER, `auth.uid()`), called on every sign-in. Clients already read their own `user_profile` under RLS.
@@ -70,7 +70,7 @@ Rename and delete across two phones that edit at the same time needs tombstones 
 - **One device per account**
   - A device id generated once per install and kept in app storage.
   - On every successful sign-in: `auth.signOut(scope = others)` (revokes other sessions' refresh tokens) and `claim_device(deviceId)`.
-  - On app start/foreground and before each sync: read `user_profile.active_device_id`; when it is set and differs from this device's id, sign out with "You signed in on another device". The local database file is kept (as on any sign-out), so data comes back if the user signs in on this phone again (which then signs the other one out).
+  - On app start/foreground and before each sync: read `user_profile.active_device_id`; when it is set and differs from this device's id, sign out and show the persistent login-screen note "You signed in on another device". A session that ends without a user-initiated sign-out (supabase-kt clears a revoked session itself) shows "You were signed out — you may have signed in on another device" instead. The local database file is kept (as on any sign-out), so data comes back if the user signs in on this phone again (which then signs the other one out).
 
 ### Known cases
 

@@ -22,6 +22,11 @@ declare
   cat_null   constant uuid := '00000000-0000-4000-8000-00000000c00c';  -- null name, renamed "Named"
   cat_cross  constant uuid := '00000000-0000-4000-8000-00000000c00d';  -- u2's expense points at it
   cat_none   constant uuid := '00000000-0000-4000-8000-00000000c0ff';  -- never exists
+  cat_others constant uuid := '00000000-0000-4000-8000-00000000c00e';  -- traces A, B: move target
+  cat_a_old  constant uuid := '00000000-0000-4000-8000-00000000c010';  -- A: "Snacks", deleted
+  cat_a_new  constant uuid := '00000000-0000-4000-8000-00000000c011';  -- A: new "Snacks", same push
+  cat_b_old  constant uuid := '00000000-0000-4000-8000-00000000c012';  -- B: "Drinks", deleted
+  cat_b_ren  constant uuid := '00000000-0000-4000-8000-00000000c013';  -- B: "Minum" renamed "Drinks"
   exp_makan  constant uuid := '00000000-0000-4000-8000-00000000e001';
   exp_old    constant uuid := '00000000-0000-4000-8000-00000000e002';
   exp_loan   constant uuid := '00000000-0000-4000-8000-00000000e003';
@@ -30,6 +35,10 @@ declare
   exp_extra  constant uuid := '00000000-0000-4000-8000-00000000e006';
   exp_cross1 constant uuid := '00000000-0000-4000-8000-00000000e007';  -- u1's, on Cross
   exp_cross2 constant uuid := '00000000-0000-4000-8000-00000000e008';  -- u2's, on u1's Cross
+  exp_a_old  constant uuid := '00000000-0000-4000-8000-00000000e009';  -- A: on old Snacks
+  exp_a_new  constant uuid := '00000000-0000-4000-8000-00000000e00a';  -- A: pushed with new Snacks
+  exp_b_old  constant uuid := '00000000-0000-4000-8000-00000000e00b';  -- B: on old Drinks
+  exp_b_ren  constant uuid := '00000000-0000-4000-8000-00000000e00c';  -- B: on Minum
   bud_makan  constant uuid := '00000000-0000-4000-8000-00000000b001';
   bud_old    constant uuid := '00000000-0000-4000-8000-00000000b002';
   bud_shop   constant uuid := '00000000-0000-4000-8000-00000000b003';
@@ -37,6 +46,8 @@ declare
   shop_id bigint;
   loan_id bigint;
   cross_id bigint;
+  others_id bigint;
+  b_ren_id bigint;
   res jsonb;
 begin
   -- Setup, as the SQL editor's role ------------------------------------------
@@ -64,12 +75,17 @@ begin
     (u1, cat_side,   'Side',   true),
     (u1, cat_extra,  'Extra',  true),
     (u1, cat_null,   null,     true),
-    (u1, cat_cross,  'Cross',  true);
+    (u1, cat_cross,  'Cross',  true),
+    (u1, cat_others, 'Others', true),
+    (u1, cat_a_old,  'Snacks', true),
+    (u1, cat_b_old,  'Drinks', true),
+    (u1, cat_b_ren,  'Minum',  true);
 
   insert into public.expense (user_id, client_id, name, amount, is_expense, spend_date, category)
   select u1, e.client_id, 'verify', 10, true, now(), c.id
   from (values (exp_makan, cat_makan), (exp_old, cat_old), (exp_loan, cat_loan),
-               (exp_extra, cat_extra), (exp_cross1, cat_cross)) as e(client_id, cat)
+               (exp_extra, cat_extra), (exp_cross1, cat_cross),
+               (exp_a_old, cat_a_old), (exp_b_old, cat_b_old), (exp_b_ren, cat_b_ren)) as e(client_id, cat)
   join public.expense_category c on c.user_id = u1 and c.client_id = e.cat;
 
   -- A row u1 cannot move: another user's expense on u1's Cross category.
@@ -91,6 +107,8 @@ begin
   select id into shop_id from public.expense_category where client_id = cat_shop;
   select id into loan_id from public.expense_category where client_id = cat_loan;
   select id into cross_id from public.expense_category where client_id = cat_cross;
+  select id into others_id from public.expense_category where client_id = cat_others;
+  select id into b_ren_id from public.expense_category where client_id = cat_b_ren;
 
   -- Act as u1 through RLS ----------------------------------------------------
   set local role authenticated;
@@ -238,6 +256,52 @@ begin
                          'spend_date', now(), 'category_client_id', cat_old, 'dirty', true))));
   if not exists (select 1 from public.expense where client_id = exp_new2 and category is null) then
     raise exception 'later push: expense for the deleted category is not uncategorized';
+  end if;
+
+  -- A category the same push deletes is never a merge target.
+  -- Trace A: delete Snacks -> Others, and a new "Snacks" in the same push.
+  -- Trace B: delete Drinks -> Others, and rename Minum -> "Drinks".
+  res := public.import_local_data(jsonb_build_object(
+    'categories', jsonb_build_array(
+      jsonb_build_object('client_id', cat_a_new, 'name', 'Snacks', 'is_expense', true, 'dirty', true),
+      jsonb_build_object('client_id', cat_b_ren, 'name', 'Drinks', 'is_expense', true, 'dirty', true)),
+    'expenses', jsonb_build_array(
+      jsonb_build_object('client_id', exp_a_new, 'name', 'verify', 'amount', 3, 'is_expense', true,
+                         'spend_date', now(), 'category_client_id', cat_a_new, 'dirty', true)),
+    'deletes', jsonb_build_object('categories', jsonb_build_array(
+      jsonb_build_object('client_id', cat_a_old, 'move_to_client_id', cat_others),
+      jsonb_build_object('client_id', cat_b_old, 'move_to_client_id', cat_others)))));
+
+  if res->'category_merges' ? cat_a_new::text or res->'category_merges' ? cat_b_ren::text then
+    raise exception 'deleted merge target: category_merges is %', res->'category_merges';
+  end if;
+  if exists (select 1 from public.expense_category where client_id in (cat_a_old, cat_b_old)) then
+    raise exception 'deleted merge target: old Snacks or old Drinks still exists';
+  end if;
+  if not exists (select 1 from public.expense where client_id = exp_a_old and category = others_id)
+     or not exists (select 1 from public.expense where client_id = exp_b_old and category = others_id) then
+    raise exception 'deleted merge target: old Snacks'' or old Drinks'' expense did not move to Others';
+  end if;
+  -- Trace A: the new Snacks is its own category and keeps its expense
+  if not exists (
+    select 1 from public.expense_category c
+    where c.client_id = cat_a_new and c.name = 'Snacks'
+      and c.id = (res #>> array['categories', cat_a_new::text, 'id'])::bigint
+  ) then
+    raise exception 'trace A: new Snacks was not inserted as its own category';
+  end if;
+  if not exists (
+    select 1 from public.expense e join public.expense_category c on c.id = e.category
+    where e.client_id = exp_a_new and c.client_id = cat_a_new
+  ) then
+    raise exception 'trace A: the new Snacks expense is not on the new Snacks';
+  end if;
+  -- Trace B: Minum is renamed to Drinks in place and keeps its expense
+  if not exists (select 1 from public.expense_category where id = b_ren_id and name = 'Drinks') then
+    raise exception 'trace B: Minum was not renamed to Drinks';
+  end if;
+  if not exists (select 1 from public.expense where client_id = exp_b_ren and category = b_ren_id) then
+    raise exception 'trace B: Minum''s expense moved';
   end if;
 
   -- claim_device: updates u1's existing row, keeps the plan
