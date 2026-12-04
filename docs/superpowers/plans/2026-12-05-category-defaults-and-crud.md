@@ -74,7 +74,9 @@
 
 **Files:** new `feature/settings/categories/` (screen, ViewModel, dialogs), navigation entry from Settings, strings (3 locales). androidTest compile-only.
 
-- [ ] Expense / Income tabs; rows with rename and delete (Loan locked); Add (disabled at the limit with the message); delete dialog with counts (expenses, budgets; recurring for paid users) and a same-type target picker; merge confirmation on a duplicate name; refusal messages (other type, Loan). ViewModel unit tests for the dialog state and counts. Commit `feat: categories screen`.
+- [ ] Expense / Income tabs; rows with rename and delete (Loan locked); Add (disabled at the limit with the message); delete dialog with counts (expenses, budgets; recurring for paid users) and a same-type target picker; merge confirmation on a duplicate name; refusal messages (other type, Loan). ViewModel unit tests for the dialog state and counts.
+- [ ] **"＋ New category" at the bottom of the category picker in the add/edit expense form** (`feature/expense/ExpenseForm.kt` and its ViewModels): opens the same add dialog (same type as the form's expense/income toggle, same limit check, same duplicate-name handling — an exact duplicate just selects the existing category); on success the new category is selected in the form. Hidden or disabled with the limit message when the type is at 10. Test: `new category from the form is created and selected`.
+- [ ] Commit `feat: categories screen and new category from the expense form`.
 
 ### Task 6: One device per account
 
