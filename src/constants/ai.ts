@@ -25,6 +25,13 @@ export const CHAT_HISTORY_LIMIT = 40;
  */
 export const CHAT_HISTORY_TOKEN_BUDGET = 20_000;
 
+/**
+ * Size a history over `CHAT_HISTORY_TOKEN_BUDGET` is cut back to. Well below
+ * the budget, so the window start stays put (and the prompt cache keeps
+ * hitting) for several turns before the next cut.
+ */
+export const CHAT_HISTORY_TRIM_TARGET = 12_000;
+
 /** Estimated tokens of one file part (an image), whatever its URL length. */
 export const FILE_PART_TOKENS = 1_500;
 

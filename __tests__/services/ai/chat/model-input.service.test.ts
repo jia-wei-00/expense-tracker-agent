@@ -34,9 +34,10 @@ describe("toModelHistory token budget", () => {
     const history = [...turns(30), text("last", "user")];
     const sent = toModelHistory(history);
 
-    // ~2,010 tokens per turn: 9 earlier turns fit in 20,000, a 10th reply does not.
-    expect(sent).toEqual(history.slice(-19));
-    expect(sent[0]?.role).toBe("user");
+    // 2,028 tokens per turn: the 10th turn in a window passes 20,000 and the
+    // window is cut back to 5 turns (<= 12,000), so 5 turns + "last" remain.
+    expect(sent).toEqual(history.slice(-11));
+    expect(sent[0]?.id).toBe("u25");
   });
 
   it("counts a file part as 1,500 tokens, not its URL length", () => {
@@ -79,5 +80,35 @@ describe("toModelHistory current turn", () => {
     expect(JSON.stringify(toModelHistory(history))).toBe(
       JSON.stringify(toModelHistory(history)),
     );
+  });
+});
+
+describe("toModelHistory trim stability and estimate", () => {
+  it("keeps the same first message for the turns after a trim", () => {
+    const history = [...turns(30), text("last", "user")];
+    const small = [...history, text("r1", "assistant"), text("n1", "user")];
+    // Three more ~2,000-token turns still fit under the budget: no new cut.
+    const later = [
+      ...small,
+      ...["r2", "r3", "r4"].flatMap((id) => [
+        text(id, "assistant", 2_000),
+        text(`n-${id}`, "user"),
+      ]),
+    ];
+
+    expect(toModelHistory(history)[0]?.id).toBe("u25");
+    expect(toModelHistory(small)[0]?.id).toBe("u25");
+    expect(toModelHistory(later)[0]?.id).toBe("u25");
+  });
+
+  it("counts a CJK character as one token", () => {
+    // 25,000 Han characters: ~25,000 tokens (over budget), not ~8,300 at 3 chars per token.
+    const chinese: TChatMessage = {
+      id: "u1",
+      role: "user",
+      parts: [{ type: "text", text: "花".repeat(25_000) }],
+    };
+    const history = [chinese, text("a1", "assistant"), text("u2", "user")];
+    expect(toModelHistory(history)).toEqual(history.slice(-1));
   });
 });
