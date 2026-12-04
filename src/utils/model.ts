@@ -90,6 +90,8 @@ const buildOpenAICompatible = ({ name, env }: TBuildOpenAICompatible) => {
     name,
     baseURL,
     headers: { Authorization: `Bearer ${apiKey}` },
+    // Ask for the final usage chunk when streaming, so `metadata.usage` is set.
+    includeUsage: true,
     // Qwen 3.x thinks by default; turn it off on every request.
     transformRequestBody:
       name === "qwen"

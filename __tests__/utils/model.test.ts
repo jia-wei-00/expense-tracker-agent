@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type { TAppEnv } from "@/types/common";
-import type { TProvider } from "@/types/utils/model";
+import type { TLanguageModel, TProvider } from "@/types/utils/model";
 import { getModel } from "@/utils/model";
 
 const COMPLETION = {
@@ -13,16 +13,28 @@ const COMPLETION = {
   ],
 };
 
-/** Sends one generate call through `provider` and returns the request seen. */
-const captureRequest = async (provider: TProvider) => {
-  const fetchMock = vi.fn(() => Promise.resolve(Response.json(COMPLETION)));
+const PROMPT: Parameters<TLanguageModel["doGenerate"]>[0] = {
+  prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+};
+
+/** A finished event stream: the provider only needs a valid response. */
+const eventStream = () =>
+  new Response("data: [DONE]\n\n", {
+    headers: { "Content-Type": "text/event-stream" },
+  });
+
+/** Sends one generate (or stream) call through `provider` and returns the request seen. */
+const captureRequest = async (provider: TProvider, stream = false) => {
+  const fetchMock = vi.fn(() =>
+    Promise.resolve(stream ? eventStream() : Response.json(COMPLETION)),
+  );
   vi.stubGlobal("fetch", fetchMock);
 
   const app = new Hono<TAppEnv>();
   app.get("/", async (c) => {
-    await getModel({ c, provider }).doGenerate({
-      prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
-    });
+    const model = getModel({ c, provider });
+    if (stream) await model.doStream(PROMPT);
+    else await model.doGenerate(PROMPT);
     return c.text("ok");
   });
   await app.request("/", {}, {
@@ -51,6 +63,15 @@ describe("getModel qwen", () => {
     );
     expect(body).toMatchObject({
       model: "qwen3.7-flash",
+      enable_thinking: false,
+    });
+  });
+
+  it("asks for usage on a streamed request, with thinking off", async () => {
+    const { body } = await captureRequest("qwen", true);
+    expect(body).toMatchObject({
+      stream: true,
+      stream_options: { include_usage: true },
       enable_thinking: false,
     });
   });

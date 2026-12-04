@@ -19,9 +19,10 @@ export const RETRY_RERUN_WINDOW_MS = 15 * 60 * 1000;
 export const CHAT_HISTORY_LIMIT = 40;
 
 /**
- * Estimated tokens of replayed history per model request. With the system
- * prompt and tool definitions (~6-7k) a request stays in Qwen's <=32k input
- * price tier.
+ * Cap on the estimated tokens of replayed history per model request. With the
+ * system prompt and tool definitions (~6-7k) it aims to keep requests in Qwen's
+ * <=32k input price tier; the current turn (always sent whole) and the tool
+ * steps of a run can still push a request over.
  */
 export const CHAT_HISTORY_TOKEN_BUDGET = 20_000;
 
