@@ -30,8 +30,8 @@
   "vars": {
     // Chat agent model: AI_PROVIDER, retried in order on each AI_FALLBACK_PROVIDER
     // entry (comma-separated) when every call before it fails.
-    "AI_PROVIDER": "deepseek",
-    "AI_FALLBACK_PROVIDER": "qwen,gemini",
+    "AI_PROVIDER": "qwen",
+    "AI_FALLBACK_PROVIDER": "deepseek,gemini",
     "SUPABASE_URL": "https://ydpvxgjfcftaipcpirph.supabase.co",
     "SUPABASE_JWKS_URL": "https://ydpvxgjfcftaipcpirph.supabase.co/auth/v1/.well-known/jwks.json",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_GY_OEyl69swkAQyWNFJwVg_1jW3vsSn",
@@ -45,8 +45,8 @@
     "NVIDIA_MODEL": "nvidia/nemotron-3-ultra-550b-a55b",
     "GROQ_MODEL": "qwen/qwen3.8-27b",
     "QWEN_BASE_URL": "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1",
-    "QWEN_MODEL": "qwen3.7-flash",
-    "DEEPSEEK_MODEL": "deepseek-v4-flash",
+    "QWEN_MODEL": "deepseek-v4.1-flash",
+    "DEEPSEEK_MODEL": "deepseek-flash",
     "EMBEDDING_MODEL": "gemini-embedding-2",
     "FIREBASE_AUTH_DOMAIN": "portfoli-website-ab255.firebaseapp.com",
     "FIREBASE_PROJECT_ID": "portfoli-website-ab255",
