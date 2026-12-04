@@ -1,4 +1,4 @@
-import type { TCountPhrase, TLocalized } from "@/types/approval-card";
+import type { TLocalized } from "@/types/approval-card";
 
 /** The request header that carries the app's UI language. */
 export const CARD_LANG_HEADER = "Accept-Language";
@@ -64,28 +64,12 @@ export const CARD_VALUES = {
   yes: { en: "Yes", ms: "Ya", zh: "是" },
   no: { en: "No", ms: "Tidak", zh: "否" },
   overall: { en: "Overall", ms: "Keseluruhan", zh: "总体" },
-} satisfies Record<string, TLocalized>;
-
-/** Subtitle phrases; `{n}` stands for the count. */
-export const CARD_SUBTITLES = {
-  records: {
-    one: { en: "{n} record", ms: "{n} rekod", zh: "{n} 条记录" },
-    other: { en: "{n} records", ms: "{n} rekod", zh: "{n} 条记录" },
-  },
-  deleteRecords: {
-    one: {
-      en: "{n} record · can't be undone",
-      ms: "{n} rekod · tidak boleh dibuat asal",
-      zh: "{n} 条记录 · 无法撤销",
-    },
-    other: {
-      en: "{n} records · can't be undone",
-      ms: "{n} rekod · tidak boleh dibuat asal",
-      zh: "{n} 条记录 · 无法撤销",
-    },
-  },
-} satisfies Record<string, TCountPhrase>;
-
-export const CARD_SUBTITLE_TEXTS = {
   monthly: { en: "Monthly", ms: "Bulanan", zh: "每月" },
+  record: { en: "record", ms: "rekod", zh: "条记录" },
+  records: { en: "records", ms: "rekod", zh: "条记录" },
+  cantUndo: {
+    en: "can't be undone",
+    ms: "tidak boleh dibuat asal",
+    zh: "无法撤销",
+  },
 } satisfies Record<string, TLocalized>;

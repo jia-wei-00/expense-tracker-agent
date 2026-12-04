@@ -41,12 +41,6 @@ export type TCardItem = z.infer<typeof cardItemSchema>;
 
 export type TCardIcon = z.infer<typeof cardIconSchema>;
 
-/** Count phrase with `{n}` where the number goes, by plural form. */
-export type TCountPhrase = {
-  one: TLocalized;
-  other: TLocalized;
-};
-
 export type TApprovalCard = z.infer<typeof approvalCardSchema>;
 
 /** Ids a card needs resolved to names, per ref type. */

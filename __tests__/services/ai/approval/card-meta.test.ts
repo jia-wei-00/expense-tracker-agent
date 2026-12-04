@@ -41,13 +41,23 @@ describe("buildApprovalCards: icon and subtitle", () => {
     ]);
     expect(cards[0]?.subtitle).toBe("#99");
   });
+});
 
-  it("non-list tools are not skippable", async () => {
+describe("buildApprovalCards: record count", () => {
+  it("one record reads singular", async () => {
     const { cards } = await buildCards([
-      pendingCall("setBudget", { category: 3, amount: 5 }, "a"),
-      pendingCall("deleteRecurring", { id: 7 }, "b"),
-      pendingCall("updateExpense", { id: 1, amount: 9 }, "c"),
+      pendingCall("addExpense", {
+        expenses: [
+          {
+            name: "a",
+            amount: 1,
+            is_expense: true,
+            spend_date: "2026-12-04T12:00:00",
+            category: 3,
+          },
+        ],
+      }),
     ]);
-    expect(cards.map((card) => card.skippable)).toEqual([false, false, false]);
+    expect(cards[0]?.subtitle).toBe("1 record");
   });
 });

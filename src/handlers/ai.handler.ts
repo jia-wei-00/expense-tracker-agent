@@ -1,17 +1,13 @@
 import { HTTP_STATUS } from "@/constants/error";
 import { errorResponse, successResponse } from "@/libs/response";
 import { chatAgent } from "@/services/ai/agents/chat.agent";
-import { approvalDropsOf } from "@/services/ai/chat/approval.service";
 import { ChatError } from "@/services/ai/chat/chat.error";
 import {
   assertFileUrlAllowed,
   assertFileUrlsAllowed,
 } from "@/services/ai/chat/file-policy.service";
 import { prepareRetry } from "@/services/ai/chat/retry.service";
-import {
-  continuedMessage,
-  startChatRun,
-} from "@/services/ai/chat/run.service";
+import { startChatRun } from "@/services/ai/chat/run.service";
 import { prepareTurn } from "@/services/ai/chat/turn.service";
 import { assertChatInputAllowed } from "@/services/feature-flags/feature-flags.service";
 import { scanReceipt } from "@/services/ai/scan/scan.service";
@@ -93,8 +89,8 @@ export async function aiChat(c: TValidContext<TAiChat>) {
           )
         : await prepareTurnRun(c, userClaims.id, body, agent);
     // The approved calls this run executes leave out the records the user
-    // dropped; the tools read them from here (`expense-write.tools.ts`).
-    c.set("approvalDrops", approvalDropsOf(continuedMessage(run.messages)));
+    // dropped; only an assistant message (the one continued) carries them.
+    c.set("approvalDrops", run.messages.at(-1)?.metadata?.approvalDrops);
 
     const stream = await startChatRun({
       c,

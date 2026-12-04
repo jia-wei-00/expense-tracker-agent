@@ -1,7 +1,7 @@
 import { aiChat } from "@/handlers/ai.handler";
 import zValidator from "@/middlewares/zod.validator";
 import { chatSchema } from "@/schemas/ai";
-import type { TChatMessage } from "@/types/ai";
+import type { TApprovalDrops, TChatMessage } from "@/types/ai";
 import type { TAppEnv } from "@/types/common";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,21 +27,21 @@ vi.mock("@/services/ai/chat/run.service", async () => ({
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
 
-function assistantMessage(approvalDrops?: Record<string, number[]>) {
+function assistantMessage(approvalDrops: TApprovalDrops) {
   return {
     id: "a1",
     role: "assistant",
     parts: [],
-    metadata: approvalDrops ? { approvalDrops } : {},
+    metadata: { approvalDrops },
   } satisfies TChatMessage;
 }
 
 /** Posts a retry through `aiChat` and returns the drops `startChatRun` saw. */
 async function dropsSeenByRun(messages: TChatMessage[]) {
   mocks.prepareRetry.mockResolvedValue({ messages, leaseMessageId: "a1" });
-  let seen: ReadonlyMap<string, number[]> | undefined;
+  let seen: TApprovalDrops | undefined;
   mocks.startChatRun.mockImplementation(
-    ({ c }: { c: { var: { approvalDrops?: ReadonlyMap<string, number[]> } } }) => {
+    ({ c }: { c: { var: { approvalDrops?: TApprovalDrops } } }) => {
       seen = c.var.approvalDrops;
       return Promise.resolve(new ReadableStream());
     },
@@ -74,12 +74,12 @@ describe("aiChat approval drops wiring", () => {
 
   it("hands the stored drops of the continued message to the run", async () => {
     const seen = await dropsSeenByRun([assistantMessage({ call1: [0, 2] })]);
-    expect(seen?.get("call1")).toEqual([0, 2]);
+    expect(seen).toEqual({ call1: [0, 2] });
   });
 
   it("gives the run no drops when the last message is not an assistant's", async () => {
     const user = { id: "u1", role: "user", parts: [] } satisfies TChatMessage;
     const seen = await dropsSeenByRun([user]);
-    expect(seen?.size).toBe(0);
+    expect(seen).toBeUndefined();
   });
 });

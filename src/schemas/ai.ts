@@ -60,10 +60,7 @@ const approvalsSchema = z
     z.object({
       callId: z.string().min(1),
       approve: z.boolean(),
-      /**
-       * Records left out of an approved call, by index into its stored list.
-       * The rules that need the stored call are in `approvalDropsFor`.
-       */
+      /** Records left out of an approved call; checked in `approvalDropsFor`. */
       drop: recordIndexesSchema.max(MAX_APPROVAL_DROPS).optional(),
     }),
   )
@@ -87,10 +84,7 @@ export const chatMetadataSchema = z.object({
   error: z.boolean().optional(),
   /** When the run on this message started; the run lease (`RUN_LEASE_MS`). */
   runStartedAt: z.iso.datetime().optional(),
-  /**
-   * Records the user left out of approved calls: list indexes by tool call
-   * id, stored with the approval (`applyApprovals`), read by `approvalDropsOf`.
-   */
+  /** Records the user left out of approved calls, by tool call id. */
   approvalDrops: z.record(z.string(), recordIndexesSchema).optional(),
   /** Token usage of the assistant turn, attached on `finish`. */
   usage: z
@@ -114,15 +108,6 @@ export const leaseHolderSchema = z.looseObject({
       savedAt: z.string().optional(),
     })
     .optional(),
-});
-
-/**
- * Just the lists of a stored write call's input that records can be dropped
- * from, one per card spec `skipList` value.
- */
-export const skipListHolderSchema = z.looseObject({
-  expenses: z.array(z.unknown()).optional(),
-  ids: z.array(z.unknown()).optional(),
 });
 
 /**

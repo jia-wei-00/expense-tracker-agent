@@ -213,16 +213,6 @@ export async function applyApprovals(
 }
 
 /**
- * The records the user left out of the approved calls of `message`
- * (`metadata.approvalDrops`), by tool call id; empty when it has none.
- */
-export function approvalDropsOf(
-  message: TChatMessage | undefined,
-): ReadonlyMap<string, number[]> {
-  return new Map(Object.entries(message?.metadata?.approvalDrops ?? {}));
-}
-
-/**
  * The open calls of `message` that are not waiting for the user: approved but
  * not run, or stored mid-call. Only a run can give them a result.
  */

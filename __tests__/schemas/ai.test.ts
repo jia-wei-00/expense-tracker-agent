@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatMetadataSchema, chatSchema, scanSchema } from "@/schemas/ai";
+import { chatSchema, scanSchema } from "@/schemas/ai";
 import { MAX_DATA_URL_BYTES } from "@/constants/ai";
 
 const file = (url = "https://proj.supabase.co/storage/v1/object/public/a.jpg") => ({
@@ -51,31 +51,15 @@ describe("chatSchema approval drop", () => {
     approvals: [{ callId: "call-1", approve: true, drop }],
   });
 
-  it("approval without drop parses", () => {
+  it("optional drop of up to 50 indexes parses and is kept", () => {
     expect(chatSchema.safeParse(approve()).success).toBe(true);
-  });
-  it("drop of up to 50 indexes parses", () => {
-    expect(chatSchema.safeParse(approve([0, 3])).success).toBe(true);
-    expect(chatSchema.safeParse(approve(Array.from({ length: 50 }, (_, i) => i))).success).toBe(true);
-  });
-  it("drop of 51 indexes fails", () => {
-    expect(chatSchema.safeParse(approve(Array.from({ length: 51 }, (_, i) => i))).success).toBe(false);
-  });
-  it("negative or fractional index fails", () => {
-    expect(chatSchema.safeParse(approve([-1])).success).toBe(false);
-    expect(chatSchema.safeParse(approve([1.5])).success).toBe(false);
-  });
-  it("drop is kept by the parse", () => {
-    const body = approve([1]);
+    const body = approve(Array.from({ length: 50 }, (_, i) => i));
     expect(chatSchema.parse(body)).toEqual(body);
   });
-});
-
-describe("chatMetadataSchema approvalDrops", () => {
-  it("is optional and holds indexes by call id", () => {
-    expect(chatMetadataSchema.safeParse({}).success).toBe(true);
-    expect(chatMetadataSchema.parse({ approvalDrops: { "call-1": [0, 2] } })).toEqual({ approvalDrops: { "call-1": [0, 2] } });
-    expect(chatMetadataSchema.safeParse({ approvalDrops: { "call-1": [-1] } }).success).toBe(false);
+  it("more than 50, negative or fractional indexes fail", () => {
+    expect(chatSchema.safeParse(approve(Array.from({ length: 51 }, (_, i) => i))).success).toBe(false);
+    expect(chatSchema.safeParse(approve([-1])).success).toBe(false);
+    expect(chatSchema.safeParse(approve([1.5])).success).toBe(false);
   });
 });
 

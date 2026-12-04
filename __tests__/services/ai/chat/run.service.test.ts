@@ -1,9 +1,5 @@
 import { streamOf } from "../../../helpers/stream";
-import {
-  continuedMessage,
-  readReply,
-  saveOnceRun,
-} from "@/services/ai/chat/run.service";
+import { readReply, saveOnceRun } from "@/services/ai/chat/run.service";
 import type { TChatMessage, TChatMessagePart } from "@/types/ai";
 import { describe, expect, it } from "vitest";
 
@@ -159,7 +155,7 @@ describe("readReply with a checkpoint", () => {
 });
 
 describe("approval drops across a continuation", () => {
-  it("approvalDropsOf survives the continuation save", async () => {
+  it("approvalDrops survive the continuation save", async () => {
     const before: TChatMessage = {
       ...assistantWith([approved]),
       metadata: { approvalDrops: { "call-1": [1] } },
@@ -185,16 +181,5 @@ describe("approval drops across a continuation", () => {
       approvalDrops: { "call-1": [1] },
       usage: { totalTokens: 3 },
     });
-  });
-});
-
-describe("continuedMessage", () => {
-  it("is the last message when it is an assistant message", () => {
-    const user: TChatMessage = { id: "u-1", role: "user", parts: [] };
-    const assistant = assistantWith([approved]);
-
-    expect(continuedMessage([user, assistant])).toBe(assistant);
-    expect(continuedMessage([assistant, user])).toBeUndefined();
-    expect(continuedMessage([])).toBeUndefined();
   });
 });

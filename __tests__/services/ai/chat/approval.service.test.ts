@@ -1,6 +1,5 @@
 import { RUN_LEASE_MS } from "@/constants/ai";
 import {
-  approvalDropsOf,
   openToolCalls,
   pendingApprovals,
   toolCallsRunning,
@@ -120,20 +119,5 @@ describe("toolCallsRunning", () => {
       ),
     ).toBe(false);
     expect(toolCallsRunning(undefined, now)).toBe(false);
-  });
-});
-
-describe("approvalDropsOf", () => {
-  it("approvalDropsOf reads stored drops", () => {
-    const drops = approvalDropsOf({
-      ...assistantWith([approvedUnexecuted]),
-      metadata: { approvalDrops: { "call-approved": [0, 2] } },
-    });
-    expect(drops).toEqual(new Map([["call-approved", [0, 2]]]));
-  });
-
-  it("returns an empty map for old messages", () => {
-    expect(approvalDropsOf(assistantWith([approvedUnexecuted])).size).toBe(0);
-    expect(approvalDropsOf(undefined).size).toBe(0);
   });
 });

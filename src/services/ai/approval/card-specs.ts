@@ -1,8 +1,7 @@
 import {
   CARD_LABELS,
-  CARD_SUBTITLES,
-  CARD_SUBTITLE_TEXTS,
   CARD_TITLES,
+  CARD_VALUES,
 } from "@/constants/approval-card";
 import { deleteBudgetSchema, setBudgetSchema } from "@/schemas/budget.schema";
 import {
@@ -20,17 +19,21 @@ import { refName } from "@/services/ai/approval/card-generic.service";
 import type {
   TCardBody,
   TCardContext,
+  TCardLang,
   TCardSpec,
   TCardSpecs,
-  TWriteToolName,
 } from "@/types/approval-card";
-import { countText, localize } from "@/utils/card-field";
+import { localize } from "@/utils/card-field";
 import type { z } from "zod";
 
 /** Types a spec against its schema, so `refs` and `build` get the parsed input. */
 export const cardSpec = <S extends z.ZodObject>(
   spec: TCardSpec<S>,
 ): TCardSpec<S> => spec;
+
+/** "1 record" / "2 records" in `lang`. */
+const recordCount = (count: number, lang: TCardLang): string =>
+  `${count} ${localize(count === 1 ? CARD_VALUES.record : CARD_VALUES.records, lang)}`;
 
 /** `addExpense`: one item per new record, its category named. */
 const addExpenseBody = (
@@ -83,7 +86,7 @@ const deleteExpenseBody = async (
   });
   return {
     items,
-    subtitle: countText(CARD_SUBTITLES.deleteRecords, items.length, lang),
+    subtitle: `${recordCount(items.length, lang)} · ${localize(CARD_VALUES.cantUndo, lang)}`,
     rows:
       missing.length === 0
         ? []
@@ -105,8 +108,7 @@ export const APPROVAL_CARD_SPECS: TCardSpecs = {
     destructive: false,
     icon: "add",
     skipList: "expenses",
-    subtitle: ({ expenses }, { lang }) =>
-      countText(CARD_SUBTITLES.records, expenses.length, lang),
+    subtitle: ({ expenses }, { lang }) => recordCount(expenses.length, lang),
     refs: ({ expenses }) => ({ category: expenses.map((e) => e.category) }),
     build: addExpenseBody,
   }),
@@ -158,7 +160,7 @@ export const APPROVAL_CARD_SPECS: TCardSpecs = {
     title: CARD_TITLES.setBudget,
     destructive: false,
     icon: "budget",
-    subtitle: (_input, { lang }) => localize(CARD_SUBTITLE_TEXTS.monthly, lang),
+    subtitle: (_input, { lang }) => localize(CARD_VALUES.monthly, lang),
   }),
   deleteBudget: cardSpec({
     schema: deleteBudgetSchema,
@@ -168,7 +170,3 @@ export const APPROVAL_CARD_SPECS: TCardSpecs = {
     subtitle: ({ id }, ctx) => refName(ctx, "budget", id),
   }),
 };
-
-/** True when `name` is a write tool's key (one with a card spec). */
-export const isWriteTool = (name: string): name is TWriteToolName =>
-  Object.hasOwn(APPROVAL_CARD_SPECS, name);
