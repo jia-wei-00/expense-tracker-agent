@@ -164,6 +164,13 @@ the window keeps the cloud copy; after it, the app re-uploads from the device.
   by the `apply_subscription_event` RPC.
 - Promotional grants (dashboard or RevenueCat) arrive as
   `NON_RENEWING_PURCHASE` with `store: PROMOTIONAL` and are applied like a
-  purchase. Other non-renewing purchases are acked and ignored. Revoke and
-  expiry arrive as `CANCELLATION` or `EXPIRATION`.
+  purchase. Other non-renewing purchases are acked and ignored, and so is a
+  promotional grant with no known entitlement (`ignored_type`; applying it
+  would move `expires_at` but keep the stored tier). Revoke and expiry arrive
+  as `CANCELLATION` or `EXPIRATION`; a promotional `CANCELLATION` is a revoke,
+  so `expires_at` becomes the event time.
+- A promotional event never overwrites an active store subscription: when the
+  stored `store` is not `PROMOTIONAL` (any case) and the plan is active
+  (paid tier, `greatest(expires_at, grace_expires_at) > now`), the event is
+  only audited and acked as `ignored_promotional`.
 - Tier is derived from `event.entitlement_ids` (`pro` wins over `plus`).

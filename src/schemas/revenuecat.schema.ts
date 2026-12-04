@@ -81,4 +81,6 @@ export const webhookOutcomeSchema = z.enum([
   "unknown_user",
   "ignored_environment",
   "ignored_type",
+  /** A promotional event for a user with an active store subscription. */
+  "ignored_promotional",
 ]);
