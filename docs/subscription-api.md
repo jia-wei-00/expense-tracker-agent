@@ -149,11 +149,14 @@ Result: one object per table keyed by `client_id`, each value
 merged by name (the device re-points its rows to the cloud `client_id`).
 
 Every day at 05:00 Asia/Kuala_Lumpur,
-`purge_lapsed_user_data()` deletes all data (expenses, categories, budgets,
-loans, recurring expenses, chat history, chat audio) of users whose plan and
-billing grace ended more than 90 days ago. `user_profile` (keeps
-`trial_used` and the WhatsApp link) is not deleted. Re-subscribing within
-the window keeps the cloud copy; after it, the app re-uploads from the device.
+`purge_lapsed_user_data()` deletes all rows (expenses, categories, budgets,
+loans, recurring expenses, chat history) of users whose plan and billing
+grace ended more than 90 days ago; at 04:30 the admin Worker removes their
+chat images and voice notes through the Storage API (SQL may not delete
+storage objects). Files are matched by uploader, so images must be uploaded
+with the user's session. `user_profile` (keeps `trial_used` and the WhatsApp
+link) is not deleted. Re-subscribing within the window keeps the cloud copy;
+after it, the app re-uploads from the device.
 
 ## Backend reference
 

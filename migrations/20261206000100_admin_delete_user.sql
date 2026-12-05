@@ -4,8 +4,8 @@
 --
 -- Storage files are not touched here: storage.objects has a protect_delete
 -- trigger that rejects SQL deletes, so the dashboard removes the user's
--- chat-audio files through the Storage API. chat-images have no user prefix
--- and cannot be attributed (same limit as purge_lapsed_user_data).
+-- chat-images and chat-audio files through the Storage API afterwards, found
+-- by uploader with user_storage_files (20261206000200_purge_without_storage.sql).
 begin;
 
 -- Deletes a user and everything they stored, in one transaction. Returns the
