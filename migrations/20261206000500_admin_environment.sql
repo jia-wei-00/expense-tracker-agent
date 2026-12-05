@@ -1,3 +1,4 @@
+-- Applied to production: 2026-12-06
 -- Adds the RevenueCat environment of each plan to the admin dashboard
 -- functions, so the dashboard can show Production and Sandbox plans apart
 -- (sandbox purchases are applied to real accounts since PR #8).
