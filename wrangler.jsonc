@@ -35,8 +35,9 @@
     "SUPABASE_URL": "https://ydpvxgjfcftaipcpirph.supabase.co",
     "SUPABASE_JWKS_URL": "https://ydpvxgjfcftaipcpirph.supabase.co/auth/v1/.well-known/jwks.json",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_GY_OEyl69swkAQyWNFJwVg_1jW3vsSn",
-    // RevenueCat webhook events from the other environment are acked and ignored.
-    "REVENUECAT_ENVIRONMENT": "PRODUCTION",
+    // RevenueCat webhook environments that are applied (comma-separated); events
+    // from any other are acked and ignored. SANDBOX = Play license testers.
+    "REVENUECAT_ENVIRONMENT": "PRODUCTION,SANDBOX",
     "GOOGLE_GENERATIVE_AI_MODEL": "gemini-3.5-flash-lite",
     "GOOGLE_GENERATIVE_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai/",
     "QWEN_BASE_URL": "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1",

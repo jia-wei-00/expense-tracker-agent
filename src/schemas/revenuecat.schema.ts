@@ -8,6 +8,12 @@ import { z } from "zod";
  */
 export const revenuecatEnvironmentSchema = z.enum(["SANDBOX", "PRODUCTION"]);
 
+/** `REVENUECAT_ENVIRONMENT`: the accepted environments, comma-separated ("PRODUCTION,SANDBOX"). */
+export const revenuecatEnvironmentsSchema = z
+  .string()
+  .transform((value) => value.split(",").map((part) => part.trim()))
+  .pipe(z.array(revenuecatEnvironmentSchema).min(1));
+
 export const periodTypeSchema = z.enum([
   "TRIAL",
   "INTRO",

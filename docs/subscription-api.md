@@ -171,8 +171,9 @@ after it, the app re-uploads from the device.
 
 - Webhook: `POST /webhooks/revenuecat`, authenticated by the `Authorization`
   header configured in the RevenueCat dashboard (`REVENUECAT_WEBHOOK_AUTH`).
-  Events from a different `environment` than `REVENUECAT_ENVIRONMENT` are
-  acknowledged and ignored. Duplicate and out-of-order deliveries are handled
+  `REVENUECAT_ENVIRONMENT` lists the applied environments, comma-separated
+  (`"PRODUCTION,SANDBOX"`: SANDBOX lets Play license testers' test purchases
+  through); events from any other environment are acknowledged and ignored. Duplicate and out-of-order deliveries are handled
   by the `apply_subscription_event` RPC.
 - Promotional grants (dashboard or RevenueCat) arrive as
   `NON_RENEWING_PURCHASE` with `store: PROMOTIONAL` and are applied like a
