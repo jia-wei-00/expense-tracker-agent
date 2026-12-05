@@ -1,4 +1,4 @@
--- Applied to production: (not yet)
+-- Applied to production: 2026-12-05
 -- Read-only user lookups for the admin dashboard. Service role only: the
 -- functions are SECURITY DEFINER (they read auth.users and every user's rows),
 -- so execute is revoked from public, anon and authenticated.
