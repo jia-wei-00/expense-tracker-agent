@@ -1,3 +1,4 @@
+-- Applied to production: 2026-12-05 (with a one-off repair in the same transaction: expenses 1231-1233 repointed from another user's categories to their owner's same-name ones)
 -- Category rename / delete through sync, and one signed-in device per account
 -- (docs/superpowers/specs/2026-12-05-category-defaults-and-crud-design.md › Server).
 --
