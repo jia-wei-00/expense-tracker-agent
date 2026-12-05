@@ -7,6 +7,7 @@ import {
   rpcOutcomeSchema,
   transferEventSchema,
 } from "@/schemas/revenuecat.schema";
+import { isPromoBlocked } from "@/services/subscription/promo-guard.service";
 import type { TSupabaseAdminClient } from "@/types/common";
 import type { Json } from "@/types/database";
 import type {
@@ -46,9 +47,54 @@ function resolveUserId(event: TLifecycleEvent): string | undefined {
     .find(isUuid);
 }
 
+/**
+ * Only promotional grants (store PROMOTIONAL) reach `user_profile`; any other
+ * non-renewing purchase is acked and ignored.
+ */
+export function isIgnoredPurchase(event: TRevenuecatEvent): boolean {
+  return (
+    event.type === "NON_RENEWING_PURCHASE" &&
+    !("store" in event && event.store === "PROMOTIONAL")
+  );
+}
+
+/**
+ * A promotional grant whose product has no known entitlement (e.g. legacy
+ * `spendwise_pro`) is acked and ignored: applying it would rewrite
+ * `expires_at` while keeping the stored tier.
+ */
+export function isUntieredGrant(event: TLifecycleEvent): boolean {
+  return (
+    event.type === "NON_RENEWING_PURCHASE" &&
+    event.store === "PROMOTIONAL" &&
+    tierFromEntitlements(event.entitlement_ids) === undefined
+  );
+}
+
+/**
+ * A promotional CANCELLATION is a revoke (grants never cancel at period end),
+ * so the plan ends at the event time.
+ */
+function expiresAtFromEvent(event: TLifecycleEvent): string | undefined {
+  if (event.type === "CANCELLATION" && event.store === "PROMOTIONAL") {
+    return toIso(event.event_timestamp_ms);
+  }
+  return event.expiration_at_ms == null
+    ? undefined
+    : toIso(event.expiration_at_ms);
+}
+
 /** Subscription columns implied by one lifecycle event (see docs/subscription-api.md). */
-function patchFromEvent(event: TLifecycleEvent): TSubscriptionPatch {
+export function patchFromEvent(event: TLifecycleEvent): TSubscriptionPatch {
   const flags = REVENUECAT_EVENT_FLAGS[event.type];
+  if (
+    event.type === "NON_RENEWING_PURCHASE" &&
+    event.expiration_at_ms == null
+  ) {
+    console.warn(
+      JSON.stringify({ log: "rc_webhook_promo_no_expiry", id: event.id }),
+    );
+  }
   const tier = tierFromEntitlements(event.entitlement_ids);
   if (!tier) {
     // The product is not attached to a known entitlement: the stored tier is
@@ -64,10 +110,7 @@ function patchFromEvent(event: TLifecycleEvent): TSubscriptionPatch {
   }
   return {
     p_tier: tier,
-    p_expires_at:
-      event.expiration_at_ms == null
-        ? undefined
-        : toIso(event.expiration_at_ms),
+    p_expires_at: expiresAtFromEvent(event),
     p_grace_expires_at:
       flags.billingIssue && event.grace_period_expiration_at_ms != null
         ? toIso(event.grace_period_expiration_at_ms)
@@ -116,6 +159,13 @@ async function applyLifecycle(
   if (!userId) {
     await recordUnappliedEvent(admin, event, payload);
     return "unknown_user";
+  }
+  if (
+    event.store === "PROMOTIONAL" &&
+    (await isPromoBlocked(admin, userId, Date.now()))
+  ) {
+    await recordUnappliedEvent(admin, event, payload);
+    return "ignored_promotional";
   }
 
   const { data, error } = await admin.rpc("apply_subscription_event", {
@@ -183,8 +233,13 @@ export async function handleRevenuecatEvent(
   const payload = toJson(event);
   console.log(payload);
 
+  // Before validation, so a store purchase never hits the "known type failed
+  // validation" throw below.
+  if (isIgnoredPurchase(event)) return "ignored_type";
+
   const lifecycle = lifecycleEventSchema.safeParse(event);
   if (lifecycle.success) {
+    if (isUntieredGrant(lifecycle.data)) return "ignored_type";
     return applyLifecycle(admin, lifecycle.data, environment, payload);
   }
   const transfer = transferEventSchema.safeParse(event);

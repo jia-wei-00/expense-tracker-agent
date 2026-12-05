@@ -47,3 +47,9 @@ export type TPaidTier = Exclude<TTier, "free">;
 export type TRequirePlanOptions = {
   plans: readonly [TPaidTier, ...TPaidTier[]];
 };
+
+/** The stored plan a promotional event is checked against. */
+export type TStoredPlan = Pick<
+  Database["public"]["Tables"]["user_profile"]["Row"],
+  "tier" | "store" | "expires_at" | "grace_expires_at"
+>;

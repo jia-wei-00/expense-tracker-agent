@@ -27,6 +27,7 @@ export const lifecycleEventTypeSchema = z.enum([
   "BILLING_ISSUE",
   "SUBSCRIPTION_PAUSED",
   "SUBSCRIPTION_EXTENDED",
+  "NON_RENEWING_PURCHASE",
 ]);
 
 const eventBase = {
@@ -80,4 +81,6 @@ export const webhookOutcomeSchema = z.enum([
   "unknown_user",
   "ignored_environment",
   "ignored_type",
+  /** A promotional event for a user with an active store subscription. */
+  "ignored_promotional",
 ]);
