@@ -62,6 +62,13 @@ the app should check `user_entitlement` before offering add/edit/delete rather
 than retry. The Worker is unaffected: the chat flow rejects free users with
 402 before any write, and `chat_message` writes use the service role.
 
+`expense_category` UPDATE and DELETE also need an active plan
+(`migrations/20261205000000_category_crud_and_device.sql`).
+
+Known gap: `budget`, `loan` and `loan_record` insert/update, and
+`expense_category` insert, check ownership only, not `has_active_plan()` (fix
+pending on branch `fix/plan-gate-remaining-writes`).
+
 `user_profile` columns:
 
 | Column | Meaning |

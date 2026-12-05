@@ -23,7 +23,7 @@ The rules themselves live in `AGENTS.md` › **Code rules** and are enforced by 
 | Situation | Do this |
 |---|---|
 | KV read | Have `getOrSet` take a zod schema: `const parsed = schema.safeParse(await kv.get(key, "json"))`. A failed parse is a cache miss, so corrupt or outdated entries reload instead of crashing. |
-| Enum-like env var (`AI_PROVIDER`) | `export const providerSchema = z.enum(["gemini", "qwen", "deepseek"])`, `type TProvider = z.infer<typeof providerSchema>`, then `providerSchema.safeParse(env.AI_PROVIDER).data ?? "gemini"`. |
+| Enum-like env var (`REVENUECAT_ENVIRONMENT`) | Define a `z.enum` and parse the var, as `revenuecatEnvironmentSchema` / `revenuecatEnvironmentsSchema` do in `schemas/revenuecat.schema.ts` (`revenuecatEnvironmentsSchema.parse(c.env.REVENUECAT_ENVIRONMENT)` in `webhook.handler.ts`). `AI_PROVIDER` uses a type-predicate guard over a `PROVIDERS` const list (`utils/model.ts`), also cast-free. |
 | Checking membership in a const list | Parse with the `z.enum` above, or `new Set<unknown>(LIST).has(value)`. Widening the set's type isn't a cast. |
 | Writing a `Json` column | `z.json().parse(JSON.parse(JSON.stringify(value)))`. The round-trip drops non-JSON values; the parse turns `any` into `Json`. |
 | Validation error message | `z.prettifyError(result.error)` gives a string. Don't `JSON.parse` the error message. |
@@ -42,13 +42,12 @@ The rules themselves live in `AGENTS.md` › **Code rules** and are enforced by 
 
 ## Known violations
 
-These are what `typecheck` / `lint` report today (2026-10-18). Fix each one when you work on that file; don't copy them.
+These are what `typecheck` / `lint` report today (re-verified 2026-12-05 by reading the code; lint and typecheck were not run). Fix each one when you work on that file; don't copy them.
 
 ### Casts and `any`
-- `src/utils/model.ts:28`: `value as TProvider` inside `isProvider`. Use the `z.enum` recipe.
-- `src/libs/cache.ts:34`: `kv.get<T>(key, "json")`. Use the schema-taking `getOrSet` recipe (with `categoriesSchema` from `schemas/expense`).
+- `src/libs/cache.ts:41`: `kv.get<T>(key, "json")`. Use the schema-taking `getOrSet` recipe (with `categoriesSchema` from `schemas/expense`).
 - `src/middlewares/zod.validator.ts:16`: `JSON.parse(result.error.message)` puts `any` into `message: string`. Use `z.prettifyError`.
-- `src/routes/ai.route.ts:16`: the `cors({ origin })` callback's context is untyped by Hono, so `c.env.CORS_ORIGIN` is `any`. Read the origin from a typed middleware instead.
+- `src/routes/ai.route.ts:22`: the `cors({ origin })` callback's context is untyped by Hono, so `c.env.CORS_ORIGIN` is `any`. Read the origin from a typed middleware instead.
 - `src/types/utils/model.d.ts:32`: `RunState<any, any>`.
 
 ### Types
@@ -56,7 +55,7 @@ These are what `typecheck` / `lint` report today (2026-10-18). Fix each one when
 - `src/types/utils/model.d.ts:1-6` imports `@openai/agents`, which isn't installed, so everything built on it is `any`. Its agent types (`TInputType`, `TBuildAgent`, `TCreateAgent`, `TRunAgent`, `TResumeAgent`) are unused; delete them and rewrite `TSwitchProvider` as `{ c; provider?; fallback? }`.
 - `tsconfig.json` lacks `"verbatimModuleSyntax": true`. `utils/model.ts` now uses `import type`, so it can be turned on; check `wrangler deploy --dry-run` still bundles (esbuild must not keep an import of `@/types/utils/model`, a `.d.ts` with no runtime file).
 - `src/types/validation.d.ts:1`: `ValidationErrorItem` is unused and lacks the `T` prefix.
-- `src/constants/model-config.ts:7-41`: wrangler types each var as its literal value, so every `env.X || "default"` fallback is dead code to the compiler. Read optional config through a schema or drop the fallback.
+- `src/constants/model-config.ts:7-9`: wrangler types each var as its literal value, so the Gemini `env.X || "default"` fallbacks are dead code to the compiler. Read optional config through a schema or drop the fallback.
 
 ### Size
 - `src/services/ai/tools/expense.tools.ts`: 254 lines; `expenseTools` is 196. Use one factory file per tool (`list-categories.tool.ts`, `list-expenses.tool.ts`, `get-expense.tool.ts`, `get-expense-summary.tool.ts`, `add-expense.tool.ts`, `update-expense.tool.ts`, `delete-expense.tool.ts`). `expense.tools.ts` keeps only the map, with the same keys. `getCategories` moves to `src/services/expense/category.service.ts`; `toMessage` moves to `src/utils/error.ts`.
