@@ -1,4 +1,4 @@
--- Applied to production: (not yet)
+-- Applied to production: 2026-12-05
 -- Moves storage cleanup out of SQL. storage.objects has a protect_delete
 -- trigger (Supabase) that rejects SQL deletes, so purge_lapsed_user_data has
 -- failed every night since it was scheduled and purged nothing. Rows are still

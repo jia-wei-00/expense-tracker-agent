@@ -1,4 +1,4 @@
--- Applied to production: (not yet)
+-- Applied to production: 2026-12-05
 -- Admin dashboard writes. Service role only: both functions are SECURITY
 -- DEFINER, so execute is revoked from public, anon and authenticated.
 --
