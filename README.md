@@ -17,7 +17,7 @@ npm run deploy       # wrangler deploy --minify
 npm run cf-typegen   # regenerate worker-configuration.d.ts after editing wrangler.jsonc
 ```
 
-Secrets live in `.dev.vars` locally. They include the Supabase settings, `QWEN_API_KEY`, `DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `BRAINTRUST_API_KEY` and an optional `CORS_ORIGIN`. The model names and base URLs can be overridden in `src/constants/model-config.ts`.
+Secrets live in `.dev.vars` locally. They include the Supabase settings, `QWEN_API_KEY`, `DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `BRAINTRUST_API_KEY` and an optional `CORS_ORIGIN`. Model names and base URLs are `wrangler.jsonc` vars (`QWEN_MODEL`, `QWEN_BASE_URL`, `DEEPSEEK_MODEL`, `GOOGLE_GENERATIVE_AI_MODEL`, `GOOGLE_GENERATIVE_BASE_URL`), read through `src/constants/model-config.ts`.
 
 Typecheck with `bunx --package typescript@5 tsc --noEmit`.
 
@@ -27,6 +27,8 @@ Typecheck with `bunx --package typescript@5 tsc --noEmit`.
 |---|---|
 | `POST /ai/chat` | Send a message, or approve/reject pending actions. Streams the reply as an AI SDK UI message stream. |
 | `POST /ai/scan` | Stateless receipt OCR. Returns a proposed expense for the client's form and writes nothing. |
+| `POST /ai/categories/refresh` | User JWT, no body, 204. Clears the caller's KV category cache. |
+| `POST /webhooks/revenuecat` | RevenueCat webhook. No user JWT; the shared secret in the `Authorization` header. |
 
 The full client contract is in [`docs/chat-api.md`](docs/chat-api.md).
 
@@ -44,7 +46,7 @@ flowchart LR
         Val["zod validator"]
         Chat["aiChat"]
         Scan["aiScan"]
-        Hist["chat-history.ts<br/>(sessions, approvals)"]
+        Hist["services/ai/chat/*<br/>(sessions, approvals)"]
         Agent["chatAgent<br/>(ToolLoopAgent)"]
         Tools["expense tools"]
         MW --> Val --> Chat
@@ -85,7 +87,7 @@ flowchart TD
     B -- "yes" --> C{"Body has<br/>approvals?"}
 
     C -- "new message" --> D["ensureSession<br/>(create + title on first use)"]
-    D --> D2["Load last 40 messages<br/>and validate them"]
+    D --> D2["Load last 15 messages<br/>and validate them"]
     D2 --> D3["Supersede pending approvals<br/>(set output-denied)"]
     D3 --> D4["Insert user message<br/>(409 if id reused)"]
     D4 --> R
@@ -126,7 +128,7 @@ sequenceDiagram
     alt first message
         W->>DB: INSERT chat_session (title from message)
     end
-    W->>DB: SELECT last 40 chat_message (user client)
+    W->>DB: SELECT last 15 chat_message (user client)
     W->>DB: INSERT user message (admin client)
     W->>M: history + tool definitions
     M-->>W: tool call get_expense_summary
@@ -229,13 +231,13 @@ sequenceDiagram
 
 ## Key design decisions
 
-- **The backend owns chat history.** The client sends only the new message or approval decisions. History is replayed from `chat_message` (last 40 rows), so a client cannot forge past turns or tool arguments.
+- **The backend owns chat history.** The client sends only the new message or approval decisions. History is replayed from `chat_message` (last `CHAT_HISTORY_LIMIT` = 15 messages, starting at a user message), so a client cannot forge past turns or tool arguments.
 - **One `UIMessage` per row.** Rows are keyed by `ui_id` (unique per session). An approval continuation updates the same assistant row in place via upsert.
 - **Replies survive disconnects.** `startChatRun` tees the stream and reads one copy inside `waitUntil` to save the reply, so a client that goes away mid-stream does not lose it. A failed run is saved with `metadata.error`; approved writes are stored as soon as they run, so they are never executed twice.
 - **Stored history is validated on load** against the current tool `inputSchema` and `outputSchema`. Changing a tool's shape is a data migration, so add a script in `migrations/` that rewrites the stored `tool-<name>` parts.
 - **Tools never take `user_id` from the model.** They close over the user-scoped client and inject the authenticated id.
 - **Uniform tool output.** Every tool returns `{ ok, data | error }`. Error handlers must return that envelope too, because a bare string fails output validation and crashes the run.
-- **KV is only for stable data.** Only the per-user category list is cached (5 min). KV is eventually consistent, so HITL state and balances stay in Supabase.
+- **KV is only for stable data.** Only the per-user category list is cached (5 min); feature switches have their own 60 s TTL. KV is eventually consistent, so HITL state and balances stay in Supabase.
 - **Errors are RFC 9457.** Responses use `application/problem+json` via `errorResponse`. Status codes come from `HTTP_STATUS`.
 
 ## Tools available to the agent
@@ -249,20 +251,33 @@ sequenceDiagram
 | `add_expense` | **write, needs approval** | Create one or more records (`{ expenses: [...] }`, one approval for all) |
 | `update_expense` | **write, needs approval** | Edit a record |
 | `delete_expense` | **write, needs approval** | Delete one or more records (`{ ids: [...] }`, one approval for all) |
+| `listRecurring` | read | Recurring expense/income records and their day of month |
+| `addRecurring` | **write, needs approval** | Create a monthly recurring record |
+| `updateRecurring` | **write, needs approval** | Edit a recurring record's name, amount, category, type or day |
+| `setRecurringActive` | **write, needs approval** | Pause or resume a recurring record |
+| `deleteRecurring` | **write, needs approval** | Delete a recurring record by id |
+| `listBudgets` | read | Monthly budgets with this month's spending and what is left |
+| `setBudget` | **write, needs approval** | Set a category's (or the overall) monthly budget |
+| `deleteBudget` | **write, needs approval** | Delete a budget by id |
 
 ## Project structure
 
 ```txt
 src/
-├── index.ts                     Hono app entry; mounts /ai
-├── routes/ai.route.ts           CORS → withSupabase → braintrust → validators → handlers
-├── middlewares/                 braintrust (tracing + waitUntil bridge), zod validator
-├── services/ai/
-│   ├── index.ts                 aiChat / aiScan handlers
-│   ├── chat-history.ts          sessions, load/save messages, approval resolution
-│   ├── agents/chat.agent.ts     the chat agent (ToolLoopAgent)
-│   ├── prompts/chat.prompt.ts   chat agent instructions
-│   └── tools/expense.tools.ts   zod-typed tools + getCategories
+├── index.ts                     Hono app entry; mounts /ai and /webhooks
+├── routes/                      ai.route.ts, webhooks.route.ts: middleware, validators, handlers
+├── handlers/                    ai.handler.ts (aiChat / aiScan), categories.handler.ts, webhook.handler.ts
+├── middlewares/                 braintrust, zod validator, require-plan, revenuecat-auth
+├── services/
+│   ├── ai/
+│   │   ├── agents/chat.agent.ts     the chat agent (ToolLoopAgent)
+│   │   ├── prompts/                 chat and scan instructions
+│   │   ├── tools/                   expense, recurring and budget tools + getCategories
+│   │   ├── approval/                server-built approval cards
+│   │   ├── chat/                    sessions, messages, approvals, retry, run + lease (*.service.ts)
+│   │   └── scan/scan.service.ts     receipt scan
+│   ├── subscription/            RevenueCat webhook mapping, AI usage quota, promo guard
+│   └── feature-flags/           remote on/off switches (KV, 60 s)
 ├── schemas/                     zod schemas for requests and tools
 ├── constants/                   AI limits, cache TTLs, HTTP status, model config
 ├── libs/                        KV cache helper, response helpers
