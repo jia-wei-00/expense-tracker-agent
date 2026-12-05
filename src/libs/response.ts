@@ -35,6 +35,8 @@ export function successResponse<T>(
   c: Context,
   { status = HTTP_STATUS.OK, message, data }: TSuccessOptions<T>,
 ) {
+  if (status === HTTP_STATUS.NO_CONTENT) return c.body(null, status);
+
   const response: TApiSuccessResponse<T> = {
     success: true,
     ...(message ? { message } : {}),

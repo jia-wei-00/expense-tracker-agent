@@ -383,6 +383,7 @@ export type Database = {
       };
       user_profile: {
         Row: {
+          active_device_id: string | null;
           billing_issue: boolean;
           created_at: string;
           environment: string | null;
@@ -404,6 +405,7 @@ export type Database = {
           will_renew: boolean;
         };
         Insert: {
+          active_device_id?: string | null;
           billing_issue?: boolean;
           created_at?: string;
           environment?: string | null;
@@ -425,6 +427,7 @@ export type Database = {
           will_renew?: boolean;
         };
         Update: {
+          active_device_id?: string | null;
           billing_issue?: boolean;
           created_at?: string;
           environment?: string | null;
@@ -514,6 +517,7 @@ export type Database = {
         };
         Returns: string;
       };
+      claim_device: { Args: { p_device_id: string }; Returns: undefined };
       clear_push_token: { Args: never; Returns: undefined };
       consume_ai_usage: {
         Args: {

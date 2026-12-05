@@ -1,5 +1,5 @@
-import { CACHE_KEY_VERSION, CACHE_TTL } from "@/constants/cache";
-import { cacheKey, getOrSet } from "@/libs/cache";
+import { CACHE_TTL } from "@/constants/cache";
+import { categoriesCacheKey, getOrSet } from "@/libs/cache";
 import {
   addExpenseOutputSchema,
   addExpensesSchema,
@@ -34,7 +34,7 @@ export const getCategories = (c: TContext) => {
 
   return getOrSet(
     c.env.CACHE,
-    cacheKey("categories", CACHE_KEY_VERSION.CATEGORIES, userId),
+    categoriesCacheKey(userId),
     CACHE_TTL.CATEGORIES,
     async () => {
       const { data, error } = await supabase

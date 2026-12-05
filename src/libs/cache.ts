@@ -7,12 +7,19 @@
  * Supabase.
  */
 
+import { CACHE_KEY_VERSION } from "@/constants/cache";
+
 /**
  * Builds a namespaced cache key. Keys must always include the owning user id
  * because KV bypasses Supabase RLS.
  */
 export function cacheKey(...parts: (string | number)[]) {
   return parts.join(":");
+}
+
+/** KV key of a user's category list; shared by the read and the refresh. */
+export function categoriesCacheKey(userId: string) {
+  return cacheKey("categories", CACHE_KEY_VERSION.CATEGORIES, userId);
 }
 
 /**
@@ -57,7 +64,8 @@ export async function invalidate(
 
   try {
     await kv.delete(key);
-  } catch {
-    // Ignore; the entry will expire via TTL.
+  } catch (error) {
+    // Not fatal; the entry will expire via TTL.
+    console.error(`cache invalidate failed (${key}):`, error);
   }
 }

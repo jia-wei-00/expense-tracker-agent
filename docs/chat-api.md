@@ -225,3 +225,12 @@ Errors (`application/problem+json`): `413` when the body is over 8 MB; `422`
 for an invalid body (including a `data:` URL over 5 MB or not base64), `File URL
 not allowed` (refused before a scan unit is consumed), or when no expense could
 be read from the image.
+
+## `POST /ai/categories/refresh`
+
+No body. Call it after syncing a category rename or delete so the AI tools stop
+seeing the old list (the server caches each user's categories for 5 minutes).
+It clears only the caller's cache entry and returns `204`. Same auth and plan
+gate as the other `/ai` routes (`401` without a valid JWT, `402` without an
+active Plus or Pro plan). A cache failure is logged server-side and still
+returns `204`; the entry then expires by TTL.
