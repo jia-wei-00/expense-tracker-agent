@@ -1,6 +1,6 @@
 import { createAdminClient } from "@supabase/server/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { lifecycleEventSchema } from "@/schemas/revenuecat.schema";
+import { lifecycleEventSchema, revenuecatEnvironmentsSchema } from "@/schemas/revenuecat.schema";
 import {
   handleRevenuecatEvent,
   isIgnoredPurchase,
@@ -188,7 +188,7 @@ describe("handleRevenuecatEvent with a promotional event", () => {
   it("ignores it over an active store subscription, keeping the audit row", async () => {
     const admin = adminWithProfile(storePlan({}));
     await expect(
-      handleRevenuecatEvent(admin, promoExpiration, "PRODUCTION"),
+      handleRevenuecatEvent(admin, promoExpiration, ["PRODUCTION"]),
     ).resolves.toBe("ignored_promotional");
     expect(requests).toEqual([
       "/rest/v1/user_profile",
@@ -199,7 +199,7 @@ describe("handleRevenuecatEvent with a promotional event", () => {
   it("applies it over a lapsed store subscription", async () => {
     const admin = adminWithProfile(storePlan({ expires_at: past }));
     await expect(
-      handleRevenuecatEvent(admin, promoExpiration, "PRODUCTION"),
+      handleRevenuecatEvent(admin, promoExpiration, ["PRODUCTION"]),
     ).resolves.toBe("applied");
     expect(requests).toContain("/rest/v1/rpc/apply_subscription_event");
   });
@@ -209,7 +209,7 @@ describe("handleRevenuecatEvent with a promotional event", () => {
       storePlan({ tier: "pro", store: "promotional" }),
     );
     await expect(
-      handleRevenuecatEvent(admin, promoExpiration, "PRODUCTION"),
+      handleRevenuecatEvent(admin, promoExpiration, ["PRODUCTION"]),
     ).resolves.toBe("applied");
   });
 });
@@ -226,8 +226,49 @@ describe("handleRevenuecatEvent with an untiered grant", () => {
       product_id: "spendwise_pro",
     });
     await expect(
-      handleRevenuecatEvent(admin, grant, "PRODUCTION"),
+      handleRevenuecatEvent(admin, grant, ["PRODUCTION"]),
     ).resolves.toBe("ignored_type");
     expect(requests).toEqual([]);
+  });
+});
+
+describe("handleRevenuecatEvent environments", () => {
+  const sandboxPurchase = looseEvent({
+    type: "INITIAL_PURCHASE",
+    app_user_id: userId,
+    entitlement_ids: ["plus"],
+    store: "PLAY_STORE",
+    environment: "SANDBOX",
+    expiration_at_ms: 4_102_444_800_000,
+  });
+
+  it("applies a sandbox purchase when SANDBOX is accepted", async () => {
+    const admin = adminWithProfile(null);
+    await expect(
+      handleRevenuecatEvent(admin, sandboxPurchase, ["PRODUCTION", "SANDBOX"]),
+    ).resolves.toBe("applied");
+    expect(requests).toContain("/rest/v1/rpc/apply_subscription_event");
+  });
+
+  it("ignores a sandbox purchase when only PRODUCTION is accepted", async () => {
+    const admin = adminWithProfile(null);
+    await expect(
+      handleRevenuecatEvent(admin, sandboxPurchase, ["PRODUCTION"]),
+    ).resolves.toBe("ignored_environment");
+    expect(requests).toEqual([]);
+  });
+});
+
+describe("revenuecatEnvironmentsSchema", () => {
+  it("reads a comma-separated list", () => {
+    expect(revenuecatEnvironmentsSchema.parse("PRODUCTION, SANDBOX")).toEqual([
+      "PRODUCTION",
+      "SANDBOX",
+    ]);
+  });
+
+  it("rejects an unknown or empty value", () => {
+    expect(revenuecatEnvironmentsSchema.safeParse("PROD").success).toBe(false);
+    expect(revenuecatEnvironmentsSchema.safeParse("").success).toBe(false);
   });
 });

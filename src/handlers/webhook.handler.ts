@@ -1,5 +1,5 @@
 import { errorResponse, successResponse } from "@/libs/response";
-import { revenuecatEnvironmentSchema } from "@/schemas/revenuecat.schema";
+import { revenuecatEnvironmentsSchema } from "@/schemas/revenuecat.schema";
 import { handleRevenuecatEvent } from "@/services/subscription/revenuecat.service";
 import type { TValidContext } from "@/types/common";
 import type { TRevenuecatWebhook } from "@/types/subscription";
@@ -17,7 +17,7 @@ export async function revenuecatWebhook(c: TValidContext<TRevenuecatWebhook>) {
     const outcome = await handleRevenuecatEvent(
       c.var.supabaseContext.supabaseAdmin,
       event,
-      revenuecatEnvironmentSchema.parse(c.env.REVENUECAT_ENVIRONMENT),
+      revenuecatEnvironmentsSchema.parse(c.env.REVENUECAT_ENVIRONMENT),
     );
     console.log(
       JSON.stringify({ log: "rc_webhook", id: event.id, type: event.type, appUserId, environment, outcome }),

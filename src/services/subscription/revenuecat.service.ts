@@ -151,10 +151,10 @@ async function recordUnappliedEvent(
 async function applyLifecycle(
   admin: TSupabaseAdminClient,
   event: TLifecycleEvent,
-  environment: TRevenuecatEnvironment,
+  environments: readonly TRevenuecatEnvironment[],
   payload: Json,
 ): Promise<TWebhookOutcome> {
-  if (event.environment !== environment) return "ignored_environment";
+  if (!environments.includes(event.environment)) return "ignored_environment";
   const userId = resolveUserId(event);
   if (!userId) {
     await recordUnappliedEvent(admin, event, payload);
@@ -190,10 +190,10 @@ async function applyLifecycle(
 async function applyTransfer(
   admin: TSupabaseAdminClient,
   event: TTransferEvent,
-  environment: TRevenuecatEnvironment,
+  environments: readonly TRevenuecatEnvironment[],
   payload: Json,
 ): Promise<TWebhookOutcome> {
-  if (event.environment !== environment) return "ignored_environment";
+  if (!environments.includes(event.environment)) return "ignored_environment";
   const from = event.transferred_from.filter(isUuid);
   const to = event.transferred_to.filter(isUuid);
   if (from.length === 0 && to.length === 0) {
@@ -228,7 +228,7 @@ const isKnownEventType = (type: string) =>
 export async function handleRevenuecatEvent(
   admin: TSupabaseAdminClient,
   event: TRevenuecatEvent,
-  environment: TRevenuecatEnvironment,
+  environments: readonly TRevenuecatEnvironment[],
 ): Promise<TWebhookOutcome> {
   const payload = toJson(event);
   console.log(payload);
@@ -240,11 +240,11 @@ export async function handleRevenuecatEvent(
   const lifecycle = lifecycleEventSchema.safeParse(event);
   if (lifecycle.success) {
     if (isUntieredGrant(lifecycle.data)) return "ignored_type";
-    return applyLifecycle(admin, lifecycle.data, environment, payload);
+    return applyLifecycle(admin, lifecycle.data, environments, payload);
   }
   const transfer = transferEventSchema.safeParse(event);
   if (transfer.success) {
-    return applyTransfer(admin, transfer.data, environment, payload);
+    return applyTransfer(admin, transfer.data, environments, payload);
   }
   if (isKnownEventType(event.type)) {
     const issues = event.type === "TRANSFER" ? transfer.error : lifecycle.error;
